@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CINEMA_STUDIOS,
+  CITY_FILTERS,
   SHOWTIMES,
+  type CityFilter,
   type StudioId,
   formatIdr,
   generateStudioSeats,
@@ -19,13 +21,13 @@ type IntroPhase = "loading" | "docking" | "ready";
 
 export function LandingPage({ onNavigateBooking }: LandingPageProps) {
   const [heroStudioId, setHeroStudioId] = useState<StudioId>("xxi-deluxe");
+  const [showcaseCity, setShowcaseCity] = useState<CityFilter>("Semua");
   const [showcaseStudioId, setShowcaseStudioId] = useState<StudioId>("xxi-imax");
   const [calcStudioId, setCalcStudioId] = useState<StudioId>("xxi-deluxe");
   const [calcRowIdx, setCalcRowIdx] = useState<number>(6);
   const [ctaStudioId, setCtaStudioId] = useState<StudioId>("xxi-deluxe");
   const [ctaShowtime, setCtaShowtime] = useState<string>("19:30");
 
-  // Intro preloader state -> glides the live 3D studio from center to right column of hero
   const prefersReducedMotion = useMemo(
     () =>
       typeof window !== "undefined" &&
@@ -51,6 +53,8 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
     prefersReducedMotion ? "topdown" : "intro"
   );
   const [heroLightsOn, setHeroLightsOn] = useState(false);
+  const [heroHeatmap, setHeroHeatmap] = useState(false);
+  const [heroFrontViewers, setHeroFrontViewers] = useState(false);
 
   const heroStudio = useMemo(
     () => CINEMA_STUDIOS.find((s) => s.id === heroStudioId) ?? CINEMA_STUDIOS[0],
@@ -68,14 +72,18 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
     [activeHeroSeatId, heroSeats]
   );
 
-  // Empty occupancy set on landing preview so visitors can test ANY seat freely
   const emptyOccupied = useMemo(() => new Set<string>(), []);
 
-  // Showcase & Calculator studio data
-  const showcaseStudio = useMemo(
-    () => CINEMA_STUDIOS.find((s) => s.id === showcaseStudioId) ?? CINEMA_STUDIOS[1],
-    [showcaseStudioId]
-  );
+  const filteredShowcaseStudios = useMemo(() => {
+    if (showcaseCity === "Semua") return CINEMA_STUDIOS;
+    return CINEMA_STUDIOS.filter((s) => s.cities.includes(showcaseCity));
+  }, [showcaseCity]);
+
+  const showcaseStudio = useMemo(() => {
+    const found = filteredShowcaseStudios.find((s) => s.id === showcaseStudioId);
+    return found ?? filteredShowcaseStudios[0] ?? CINEMA_STUDIOS[0];
+  }, [filteredShowcaseStudios, showcaseStudioId]);
+
   const calcStudio = useMemo(
     () => CINEMA_STUDIOS.find((s) => s.id === calcStudioId) ?? CINEMA_STUDIOS[0],
     [calcStudioId]
@@ -87,7 +95,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
     [calcSeats, safeCalcRow]
   );
 
-  // Progress ramp during centered 3D studio preloader
   useEffect(() => {
     if (introPhase !== "loading") return;
     const start = performance.now();
@@ -103,7 +110,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
       if (ratio < 1) {
         raf = requestAnimationFrame(tick);
       } else {
-        // Measure destination right-column slot in hero, then glide into it
         const rect = heroAnchorRef.current?.getBoundingClientRect();
         if (rect && rect.width > 80 && rect.height > 80) {
           setDockRect({
@@ -125,7 +131,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
     return () => cancelAnimationFrame(raf);
   }, [introPhase]);
 
-  // Finish docking into normal document flow right after CSS glide finishes
   useEffect(() => {
     if (introPhase !== "docking") return;
     const timer = window.setTimeout(() => {
@@ -134,7 +139,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
     return () => window.clearTimeout(timer);
   }, [introPhase]);
 
-  // Lock vertical scroll only during initial 1.45s intro loader
   useEffect(() => {
     if (introPhase === "loading") {
       document.body.style.overflow = "hidden";
@@ -146,7 +150,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
     };
   }, [introPhase]);
 
-  // IntersectionObserver for crisp scroll-reveal sections (progressive enhancement)
   useEffect(() => {
     if (prefersReducedMotion) return;
     const targets = document.querySelectorAll<HTMLElement>("[data-reveal]");
@@ -177,11 +180,10 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
   };
 
   const quickPresetSeats = useMemo(() => {
-    const front = heroSeats.find((s) => s.rowIndex === 0 && s.colNumber === Math.ceil(heroStudio.cols / 2));
-    const best = heroSeats.find((s) => s.id === heroBestId);
-    const side = heroSeats.find(
-      (s) => s.rowIndex === Math.floor(heroStudio.rows / 2) && s.colNumber === 1
+    const front = heroSeats.find(
+      (s) => s.rowIndex === 0 && s.colNumber === Math.ceil(heroStudio.cols / 2)
     );
+    const best = heroSeats.find((s) => s.id === heroBestId);
     const back = heroSeats.find(
       (s) =>
         s.rowIndex === heroStudio.rows - 1 && s.colNumber === Math.ceil(heroStudio.cols / 2)
@@ -189,12 +191,10 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
     return [
       front ? { label: `Depan ${front.id}`, seatId: front.id } : null,
       best ? { label: `Sweet Spot ${best.id}`, seatId: best.id } : null,
-      side ? { label: `Samping ${side.id}`, seatId: side.id } : null,
       back ? { label: `Belakang ${back.id}`, seatId: back.id } : null,
     ].filter((x): x is { label: string; seatId: string } => x !== null);
   }, [heroBestId, heroSeats, heroStudio.cols, heroStudio.rows]);
 
-  // Compute portal inline style during loading / docking glide
   const portalStyle: React.CSSProperties | undefined =
     introPhase === "loading"
       ? {
@@ -222,7 +222,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
 
   return (
     <div className="landing-root">
-      {/* Fullscreen dark matte backdrop during initial centered 3D studio preloader */}
       {introPhase !== "ready" && (
         <div
           className={`intro-curtain ${introPhase === "docking" ? "is-fading" : ""}`}
@@ -291,8 +290,8 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
             </h1>
 
             <p className="hero-support">
-              Uji sudut pandang 3D, jarak layar, dan dongak leher di studio XXI, CGV, dan Cinepolis
-              langsung dari model auditorium sebelum membeli tiket.
+              Uji sudut pandang 3D, heatmap kenyamanan, dan halangan penonton depan di 6 studio
+              XXI, CGV, dan Cinepolis sebelum membeli tiket.
             </p>
 
             <div className="hero-cta-row">
@@ -304,11 +303,10 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                 Buka Halaman Pesan Tiket
               </button>
               <a href="#studio-ref" className="btn-brutal btn-brutal-ghost btn-brutal-lg">
-                Bandingkan 4 Studio
+                Lihat 6 Format Studio
               </a>
             </div>
 
-            {/* Compact interactive studio switcher tied straight to the right 3D stage */}
             <div className="hero-studio-picker" role="group" aria-label="Pilih Studio di Pratinjau Hero">
               {CINEMA_STUDIOS.map((st) => (
                 <button
@@ -327,7 +325,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
           </div>
 
           <div className="hero-right">
-            {/* Anchor container preserving exact geometry while the live WebGL canvas docks in */}
             <div ref={heroAnchorRef} className="hero-stage-anchor">
               <div
                 className={`hero-stage-portal ${introPhase !== "ready" ? "is-floating" : ""}`}
@@ -341,6 +338,8 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                   occupiedIds={emptyOccupied}
                   viewMode={heroViewMode}
                   houseLightsOn={heroLightsOn}
+                  heatmapMode={heroHeatmap}
+                  showFrontViewers={heroFrontViewers}
                   compactHud
                   interactive={introPhase === "ready"}
                   onSelectSeat={handleHeroSeatPick}
@@ -350,7 +349,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
               </div>
             </div>
 
-            {/* Overlapping solid flat brass telemetry block (loud-flat-poster signature overlap) */}
             <div className="hero-metric-overlap" data-ui>
               <div className="hero-metric-main">
                 <span className="hero-metric-seat">KURSI {activeHeroSeat.id}</span>
@@ -365,7 +363,6 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
               </p>
             </div>
 
-            {/* Quick seat presets + lighting toggle directly below the hero 3D model */}
             <div className="hero-quick-bar">
               {quickPresetSeats.map((item) => (
                 <button
@@ -377,6 +374,20 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                   {item.label}
                 </button>
               ))}
+              <button
+                type="button"
+                className={`quick-seat-btn ${heroHeatmap ? "active" : ""}`}
+                onClick={() => setHeroHeatmap((v) => !v)}
+              >
+                Heatmap 3D
+              </button>
+              <button
+                type="button"
+                className={`quick-seat-btn ${heroFrontViewers ? "active" : ""}`}
+                onClick={() => setHeroFrontViewers((v) => !v)}
+              >
+                Penonton Depan
+              </button>
               <button
                 type="button"
                 className={`quick-seat-btn ${heroLightsOn ? "active" : ""}`}
@@ -393,16 +404,30 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
       <section id="studio-ref" className="band-paper" data-reveal>
         <div className="band-inner showcase-layout">
           <div className="showcase-head-row">
-            <h2 className="section-head-dark">EMPAT FORMAT STUDIO</h2>
-            <p className="section-lead-dark">
-              Klik nama studio di kiri untuk membandingkan lebar layar, kelengkungan, dan kemiringan
-              tribun auditorium Indonesia.
-            </p>
+            <h2 className="section-head-dark">ENAM FORMAT STUDIO</h2>
+            <div className="showcase-head-right">
+              <p className="section-lead-dark">
+                Filter kota atau klik nama studio untuk membandingkan layar datar, IMAX lengkung,
+                recliner The Premiere, dan sofa Velvet Class.
+              </p>
+              <div className="showcase-city-bar" role="group" aria-label="Filter Kota Studio">
+                {CITY_FILTERS.map((city) => (
+                  <button
+                    key={city}
+                    type="button"
+                    className={`showcase-city-btn ${showcaseCity === city ? "active" : ""}`}
+                    onClick={() => setShowcaseCity(city)}
+                  >
+                    {city}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           <div className="showcase-stage">
             <div className="showcase-type-stack" role="tablist" aria-label="Pilih Referensi Studio">
-              {CINEMA_STUDIOS.map((st) => {
+              {filteredShowcaseStudios.map((st) => {
                 const isSelected = st.id === showcaseStudio.id;
                 return (
                   <button
@@ -433,7 +458,7 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
               <p className="showcase-fact-line">{showcaseStudio.sampleLocations}</p>
               <p className="showcase-fact-line">
                 Tarif referensi mulai {formatIdr(showcaseStudio.ticketPriceIdr)}
-                {showcaseStudio.vipLastRows > 0
+                {showcaseStudio.vipPriceIdr > showcaseStudio.ticketPriceIdr
                   ? ` · VIP ${formatIdr(showcaseStudio.vipPriceIdr)}`
                   : ""}
               </p>
@@ -461,26 +486,26 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
             </div>
             <div className="stage-seg stage-seg-paper" style={{ flexGrow: 50 }}>
               <span className="stage-duration">20 detik</span>
-              <span className="stage-name">Duduk di POV 3D &amp; Bandingkan</span>
+              <span className="stage-name">Uji POV 3D, Heatmap &amp; Tinggi Badan</span>
             </div>
             <div className="stage-seg stage-seg-red" style={{ flexGrow: 35 }}>
               <span className="stage-duration">15 detik</span>
-              <span className="stage-name">Kunci Tiket di Halaman Pesan</span>
+              <span className="stage-name">Pesan 1-6 Kursi &amp; Bagikan Link</span>
             </div>
           </div>
 
           <div className="stages-clauses">
             <p>
-              Pertama, pilih preset studio sesuai tujuan nonton, dari XXI Deluxe reguler sampai layar
-              lengkung XXI IMAX.
+              Pertama, pilih salah satu dari 6 studio referensi Indonesia, mulai dari reguler sampai
+              IMAX, The Premiere, dan Velvet Class.
             </p>
             <p>
-              Kedua, klik kursi dari sudut atas 3D untuk turun ke tinggi mata kursi dan cek langsung
-              sudut dongak leher serta lebar layar.
+              Kedua, klik kursi dari sudut atas 3D untuk cek sudut dongak leher, nyalakan heatmap
+              warna, atau uji halangan penonton depan.
             </p>
             <p>
-              Ketiga, pindah ke halaman pesan tiket khusus untuk memilih jam tayang, membandingkan dua
-              kursi, dan menerbitkan QR simulasi.
+              Ketiga, buka halaman pesan tiket khusus untuk pilih sampai 6 kursi sekaligus, bagikan
+              link POV ke teman, dan buat QR simulasi.
             </p>
           </div>
         </div>
@@ -564,8 +589,8 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
               TANPA ZONK
             </h2>
             <p className="cta-body">
-              Halaman pembelian tiket terpisah menyediakan peta 2D lengkap, pembanding dua kursi,
-              pilihan film simulasi, dan e-ticket QR lokal.
+              Halaman pembelian tiket terpisah menyediakan multi-seat sampai 6 kursi, slider tinggi
+              badan, tombol bagikan POV, dan e-ticket QR lokal.
             </p>
           </div>
 
@@ -622,8 +647,8 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
             <div className="footer-notes">
               <span className="footer-wordmark">CINESINEMA</span>
               <p>
-                Simulasi pratinjau 3D Seat POV dan referensi dimensi studio bioskop Indonesia berbasis
-                Three.js + React.
+                Simulasi pratinjau 3D Seat POV dan referensi 6 format studio bioskop Indonesia
+                berbasis Three.js + React.
               </p>
             </div>
             <a

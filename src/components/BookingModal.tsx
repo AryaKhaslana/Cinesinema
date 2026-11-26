@@ -5,17 +5,17 @@ import { type CinemaStudioSpec, type ComputedSeat, formatIdr } from "../data/stu
 interface BookingModalProps {
   open: boolean;
   studio: CinemaStudioSpec;
-  seat: ComputedSeat;
+  seats: ComputedSeat[];
   showtime: string;
   filmTitle: string;
   onClose: () => void;
-  onConfirmBooked: (seatId: string) => void;
+  onConfirmBooked: (seatIds: string[]) => void;
 }
 
 export function BookingModal({
   open,
   studio,
-  seat,
+  seats,
   showtime,
   filmTitle,
   onClose,
@@ -26,7 +26,11 @@ export function BookingModal({
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [ticketCode, setTicketCode] = useState<string | null>(null);
 
-  const price = seat.isVip ? studio.vipPriceIdr : studio.ticketPriceIdr;
+  const seatIds = seats.map((s) => s.id);
+  const totalPrice = seats.reduce(
+    (sum, s) => sum + (s.isVip ? studio.vipPriceIdr : studio.ticketPriceIdr),
+    0
+  );
 
   useEffect(() => {
     if (!open) {
@@ -43,7 +47,7 @@ export function BookingModal({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || seats.length === 0) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,15 +58,16 @@ export function BookingModal({
     }
     setFormError(null);
 
-    const code = `CSN-${studio.brand.toUpperCase()}-${seat.id}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const leadSeat = seatIds[0] ?? "A1";
+    const code = `CSN-${studio.brand.toUpperCase()}-${leadSeat}-${Math.floor(1000 + Math.random() * 9000)}`;
     const payload = JSON.stringify({
       code,
       film: filmTitle,
       studio: studio.studioName,
-      seat: seat.id,
+      seats: seatIds,
       showtime,
       viewer: cleanName,
-      distanceM: seat.distanceM,
+      totalIdr: totalPrice,
     });
 
     try {
@@ -73,7 +78,7 @@ export function BookingModal({
       });
       setTicketCode(code);
       setQrUrl(dataUrl);
-      onConfirmBooked(seat.id);
+      onConfirmBooked(seatIds);
     } catch {
       setFormError("Gagal membuat QR E-Ticket. Silakan coba ulang.");
     }
@@ -106,16 +111,13 @@ export function BookingModal({
           >
             <div className="compare-col">
               <strong>
-                {filmTitle} · Kursi {seat.id}
+                {filmTitle} · {seats.length} Kursi ({seatIds.join(", ")})
               </strong>
               <p className="compare-line">
-                {studio.studioName} · {showtime} WIB · {seat.isVip ? "VIP Recliner" : "Reguler"}
-              </p>
-              <p className="compare-line">
-                Jarak ke layar {seat.distanceM} m · Skor kenyamanan {seat.comfortScore}/100
+                {studio.studioName} · {showtime} WIB
               </p>
               <p className="compare-line" style={{ color: "var(--accent)", fontWeight: 700 }}>
-                Total Simulasi: {formatIdr(price)}
+                Total Simulasi: {formatIdr(totalPrice)}
               </p>
             </div>
 
@@ -139,7 +141,7 @@ export function BookingModal({
             )}
 
             <button type="submit" className="btn btn-primary" style={{ justifyContent: "center" }}>
-              Terbitkan QR E-Ticket (Simulasi)
+              Terbitkan QR E-Ticket ({seats.length} Kursi)
             </button>
           </form>
         ) : (
@@ -148,7 +150,7 @@ export function BookingModal({
             <div>
               <p className="ticket-code">{ticketCode}</p>
               <p style={{ margin: "4px 0 0", fontSize: 14, fontWeight: 600 }}>
-                {viewerName.trim()} · Kursi {seat.id} ({studio.shortName})
+                {viewerName.trim()} · Kursi {seatIds.join(", ")} ({studio.shortName})
               </p>
               <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--muted)" }}>
                 {filmTitle} · {showtime} WIB · Tersimpan lokal di sesi browser ini.

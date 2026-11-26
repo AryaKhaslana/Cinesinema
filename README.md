@@ -1,37 +1,39 @@
 # Cinesinema
 
-**Cinesinema** adalah aplikasi web interaktif **3D Cinema Seat POV & Referensi Studio Bioskop Indonesia** berbasis React, TypeScript, dan Three.js. Pengunjung dapat meninjau geometri auditorium studio Indonesia (XXI Deluxe, XXI IMAX, CGV Starium, dan Cinepolis Macro XE) dari sudut pandang atas 3D, langsung duduk di kursi mana saja untuk mengecek pandangan orang pertama (First-Person Seat POV), menghitung metrik ergonomi mata/leher secara real-time, lalu berpindah ke halaman simulasi pemesanan tiket terpisah.
+**Cinesinema** adalah aplikasi web interaktif **3D Cinema Seat POV & Referensi Studio Bioskop Indonesia** berbasis React, TypeScript, dan Three.js. Pengunjung dapat meninjau geometri 6 format auditorium bioskop Indonesia (XXI Deluxe, XXI IMAX, XXI The Premiere, CGV Starium, CGV Velvet Class, dan Cinepolis Macro XE) dari sudut atas 3D, turun langsung ke tinggi mata kursi (`POV Kursi`), menyalakan heatmap kenyamanan 3D, menguji halangan kepala penonton depan, mengatur tinggi badan penonton, lalu memesan sampai 6 kursi sekaligus pada halaman tiket terpisah.
 
 ## Fitur Utama
 
 ### 1. Halaman Pratinjau Editorial (`/`)
-- **Preloader Auditorium 3D ke Hero**: Model WebGL auditorium XXI terbuka di tengah layar saat muat awal, lalu berpindah halus ke sisi kanan Hero dengan kamera potongan arsitektur sudut atas (`topdown`).
-- **Pilih Kursi Langsung di Pratinjau Hero**: Klik kursi mana saja pada model 3D untuk langsung turun ke ketinggian mata kursi (`POV Kursi`), atau kembali ke sudut atas studio.
-- **Referensi 4 Format Studio Indonesia**: Potongan samping arsitektur (side-elevation cross section) yang menampilkan tinggi layar, kelengkungan, kemiringan tribun, kapasitas, dan kisaran tarif.
-- **Kalkulator Ergonomi Baris Real-Time**: Geser slider baris kursi (A sampai K) untuk menghitung jarak ke layar (`meter`), sudut dongak leher (`°`), lebar pandang layar (`FOV °`), dan skor kenyamanan (`/100`) berdasarkan koordinat fisik studio.
+- **Preloader Auditorium 3D ke Hero**: Model WebGL auditorium terbuka di tengah layar saat muat awal, lalu berpindah halus ke sisi kanan Hero dengan kamera potongan arsitektur sudut atas (`topdown`).
+- **Uji Kursi & Heatmap Langsung di Hero**: Klik kursi langsung di model 3D, aktifkan `Heatmap 3D`, uji `Penonton Depan`, atau ganti ke salah satu dari 6 format studio Indonesia.
+- **Referensi 6 Format Studio + Filter Kota**: Potongan samping arsitektur (side-elevation cross section) dengan filter kota (`Jakarta`, `Bandung`, `Surabaya`, `Lainnya`).
+- **Kalkulator Ergonomi Baris Real-Time**: Geser slider baris kursi untuk menghitung jarak ke layar (`meter`), sudut dongak leher (`°`), lebar pandang layar (`FOV °`), dan skor kenyamanan (`/100`).
 
 ### 2. Halaman Simulasi Pesan Tiket (`/pesan`)
-- **Stage 3D Bioskop Realistis**: Kursi 5-bagian (`InstancedMesh`: bantalan, sandaran miring, sandaran kepala, sandaran tangan, kaki kursi), tirai beludru proscenium, dinding akustik dengan lampu dinding hangat, papan `KELUAR` menyala, karpet lorong dengan LED tepi tangga, ruang proyektor belakang beserta berkas cahaya, dan layar proyeksi widescreen beranimasi dengan panduan baca subtitel.
-- **Tiga Mode Kamera**: `POV Kursi` (geser untuk menoleh + tombol `Luruskan`), `Sudut Atas` (atap otomatis terbuka sebagai cutaway arsitektur), dan `Orbit 3D` (putar & zoom bebas).
-- **Sinkronisasi Peta 2D & Pembanding 2 Kursi**: Bandingkan jarak, sudut dongak, dan skor kenyamanan dua kursi sekaligus, plus tombol `Sweet Spot` otomatis dan sakelar lampu auditorium (`Nyalakan Lampu` / `Gelapkan Lampu`).
-- **Simulasi E-Ticket QR Lokal**: Pilih film simulasi, jadwal tayang, lalu terbitkan QR E-Ticket lokal tanpa backend pembayaran.
+- **Stage 3D Bioskop Realistis**: Kursi 5-bagian (`InstancedMesh`) dengan variasi geometri standar, recliner lebar (`The Premiere`), dan sofa-bed (`Velvet Class`), tirai beludru proscenium dengan tekstur tenun prosedural, dinding akustik + lampu dinding hangat, papan `KELUAR` menyala, speaker surround & plafon Dolby Atmos, penanda huruf baris bercahaya (`A` sampai `K`) di lorong, ruang proyektor beserta berkas cahaya, dan layar proyeksi beranimasi.
+- **Heatmap 3D, Penonton Depan & Slider Tinggi Badan (`150cm-190cm`)**: Warnai seluruh kursi berdasarkan skor kenyamanan, tampilkan siluet penonton depan untuk mengecek halangan kepala, ubah tinggi badan untuk menyesuaikan ketinggian mata kamera secara real-time, serta ganti rasio film (`2.39:1 Scope`, `1.90:1 IMAX`, `1.85:1 Flat`).
+- **Multi-Seat (1 sampai 6 Kursi) + Deteksi Kursi Jomblo**: Pilih beberapa kursi sekaligus untuk rombongan, pindah POV antar kursi terpilih lewat chip keranjang, terima peringatan jika menyisakan 1 kursi kosong terisolasi, dan terbitkan satu QR E-Ticket gabungan.
+- **Bagikan Link POV Kursi**: Salin tautan langsung ke kursi tertentu (`/pesan?studio=...&time=...&seat=...`) untuk dibagikan sebelum membeli tiket.
 
-## Referensi Preset Studio
+## Referensi 6 Preset Studio
 
-| Studio | Kapasitas | Ukuran Layar | Jenis Layar | Lorong | Kelas VIP |
+| Studio | Kapasitas | Ukuran Layar | Jenis Layar | Jenis Kursi | Kisaran Tarif |
 | --- | --- | --- | --- | --- | --- |
-| **XXI Deluxe (Reguler)** | 160 kursi (10 x 16) | 12.6m x 5.3m | Datar | 1 lorong tengah | - |
-| **XXI IMAX** | 220 kursi (11 x 20) | 20.4m x 11.0m | Lengkung (R 28m) | 2 lorong samping | - |
-| **CGV Starium** | 198 kursi (11 x 18) | 19.2m x 8.1m | Lengkung (R 36m) | 2 lorong samping | 1 baris Sweetbox |
-| **Cinepolis Macro XE** | 160 kursi (10 x 16) | 16.8m x 7.1m | Lengkung (R 42m) | 1 lorong tengah | 2 baris VIP Recliner |
+| **XXI Deluxe (Reguler)** | 160 kursi (10 x 16) | 12.6m x 5.3m | Datar | Standar | Rp 50.000 |
+| **XXI IMAX** | 220 kursi (11 x 20) | 20.4m x 11.0m | Lengkung (R 28m) | Standar Curam | Rp 75.000 |
+| **XXI The Premiere** | 40 kursi (5 x 8) | 10.8m x 4.6m | Datar | Recliner Lebar | Rp 150.000 |
+| **CGV Starium** | 198 kursi (11 x 18) | 19.2m x 8.1m | Lengkung (R 36m) | Standar + Sweetbox | Rp 60.000 - Rp 85.000 |
+| **CGV Velvet Class** | 36 kursi (6 x 6) | 11.4m x 4.9m | Datar | Sofa-Bed Lounge | Rp 180.000 |
+| **Cinepolis Macro XE** | 160 kursi (10 x 16) | 16.8m x 7.1m | Lengkung (R 42m) | Standar + 2 Baris VIP | Rp 55.000 - Rp 95.000 |
 
 > **Catatan**: Seluruh dimensi studio, judul film, dan sistem pemesanan tiket pada aplikasi ini merupakan preset referensi dan simulasi lokal untuk kebutuhan pratinjau visual serta portofolio WebGL, tidak terafiliasi dengan jaringan bioskop resmi mana pun.
 
-## Tech Stack
+## Tech Stack & Optimasi
 
 - **Frontend**: React 19, TypeScript 5.8, Vite 6
 - **3D Engine**: Three.js (`InstancedMesh`, `CanvasTexture`, `Raycaster`, `ACESFilmicToneMapping`)
-- **Utilities**: `qrcode` (generasi QR E-Ticket lokal)
+- **Code Splitting**: Vendor chunk terpisah (`vendor-three`, `vendor-react`, `vendor-qrcode`) dan `React.lazy` untuk rute `/pesan`
 - **Deployment**: Vercel (`vercel.json` SPA rewrites untuk rute `/` dan `/pesan`)
 
 ## Menjalankan Secara Lokal
@@ -47,27 +49,6 @@ Perintah lain:
 
 ```bash
 npm run typecheck   # Pemeriksaan tipe TypeScript
-npm run build       # Build produksi ke folder dist/
+npm run build       # Build produksi dengan code splitting ke dist/
 npm run preview     # Menjalankan preview hasil build produksi
-```
-
-## Struktur Proyek
-
-```text
-├── index.html
-├── vercel.json
-├── DESIGN.md
-└── src/
-    ├── App.tsx                       # Router SPA ringan (/ dan /pesan)
-    ├── styles.css                    # Gaya editorial brutalist & halaman pesan
-    ├── data/
-    │   └── studios.ts                # Preset 4 studio & kalkulasi geometri ergonomi
-    ├── pages/
-    │   ├── LandingPage.tsx           # Landing page + preloader 3D glide ke hero kanan
-    │   └── BookingPage.tsx           # Halaman pesan tiket & pembanding kursi
-    └── components/
-        ├── CinemaStage3D.tsx         # Auditorium 3D Three.js (intro/topdown/pov/orbit)
-        ├── StudioCrossSection.tsx    # Diagram potongan samping arsitektur studio
-        ├── SeatMap2D.tsx             # Peta kursi 2D sinkron dengan 3D
-        └── BookingModal.tsx          # Modal checkout simulasi + QR E-Ticket
 ```

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import {
   type CinemaStudioSpec,
   type ComputedSeat,
+  type ScreenAspectMode,
   zoneLabelId,
 } from "../data/studios";
 
@@ -12,10 +13,14 @@ interface CinemaStage3DProps {
   studio: CinemaStudioSpec;
   seats: ComputedSeat[];
   selectedSeat: ComputedSeat | null;
+  selectedSeatIds?: string[];
   compareSeat: ComputedSeat | null;
   occupiedIds: Set<string>;
   viewMode: CameraViewMode;
   houseLightsOn: boolean;
+  heatmapMode?: boolean;
+  showFrontViewers?: boolean;
+  screenAspect?: ScreenAspectMode;
   compactHud?: boolean;
   interactive?: boolean;
   filmTitle?: string;
@@ -67,124 +72,169 @@ function createExitSignTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createRowMarkerTexture(letter: string): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#16110a";
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = "#e5a93c";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, 56, 56);
+    ctx.fillStyle = "#f4d28b";
+    ctx.font = "900 36px 'Red Hat Display', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(letter, 32, 34);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createVelvetBumpTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "#808080";
+    ctx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 2) {
+      for (let x = 0; x < 128; x += 2) {
+        const v = 112 + Math.floor(Math.abs(Math.sin(x * 12.7 + y * 31.3)) * 32);
+        ctx.fillStyle = `rgb(${v},${v},${v})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  return tex;
+}
+
 function drawProjectionFrame(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
   tSec: number,
   studio: CinemaStudioSpec,
+  aspect: ScreenAspectMode,
   filmTitle?: string
 ) {
-  // Deep matte projection black
   ctx.fillStyle = "#050508";
   ctx.fillRect(0, 0, width, height);
 
-  const barH = studio.screenCurveRadiusM > 0 ? 28 : 48;
+  // Authentic letterboxing by aspect ratio mode
+  const barH = aspect === "scope" ? 78 : aspect === "flat" ? 32 : 12;
   const innerY = barH;
   const innerH = height - barH * 2;
+  const aspectLabel =
+    aspect === "scope" ? "2.39:1 SCOPE" : aspect === "imax" ? "1.90:1 IMAX EXPANDED" : "1.85:1 FLAT";
 
-  // Cinematic twilight / warm anamorphic horizon sweep
+  // Moody widescreen twilight + warm anamorphic horizon sweep
   const horizonGrad = ctx.createLinearGradient(0, innerY, width, innerY + innerH);
   const pulse = 0.5 + 0.25 * Math.sin(tSec * 0.55);
-  horizonGrad.addColorStop(0, "#0b1120");
-  horizonGrad.addColorStop(Math.max(0.15, Math.min(0.85, pulse)), "#3b2314");
-  horizonGrad.addColorStop(0.72, "#1f1218");
+  horizonGrad.addColorStop(0, "#0b1324");
+  horizonGrad.addColorStop(Math.max(0.15, Math.min(0.85, pulse)), "#3f2414");
+  horizonGrad.addColorStop(0.72, "#22121a");
   horizonGrad.addColorStop(1, "#090a10");
   ctx.fillStyle = horizonGrad;
   ctx.fillRect(18, innerY, width - 36, innerH);
 
-  // Subtle moving anamorphic light streak
+  // Moving anamorphic flare
   const flareX = width * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(tSec * 0.42)));
   const flareY = innerY + innerH * 0.44;
   const flareGrad = ctx.createRadialGradient(flareX, flareY, 8, flareX, flareY, 260);
-  flareGrad.addColorStop(0, "rgba(244, 198, 108, 0.32)");
-  flareGrad.addColorStop(0.5, "rgba(217, 56, 41, 0.12)");
+  flareGrad.addColorStop(0, "rgba(244, 198, 108, 0.34)");
+  flareGrad.addColorStop(0.5, "rgba(217, 56, 41, 0.14)");
   flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = flareGrad;
   ctx.fillRect(18, innerY, width - 36, innerH);
 
-  // Subtle distant mountain / city silhouette along bottom of frame for depth scale
-  ctx.fillStyle = "rgba(8, 8, 12, 0.72)";
+  // Horizon silhouette
+  ctx.fillStyle = "rgba(8, 8, 12, 0.74)";
   ctx.beginPath();
   ctx.moveTo(18, innerY + innerH);
   ctx.lineTo(18, innerY + innerH * 0.78);
-  ctx.lineTo(width * 0.16, innerY + innerH * 0.7);
+  ctx.lineTo(width * 0.16, innerY + innerH * 0.69);
   ctx.lineTo(width * 0.28, innerY + innerH * 0.76);
   ctx.lineTo(width * 0.45, innerY + innerH * 0.64);
   ctx.lineTo(width * 0.64, innerY + innerH * 0.74);
-  ctx.lineTo(width * 0.82, innerY + innerH * 0.66);
+  ctx.lineTo(width * 0.82, innerY + innerH * 0.65);
   ctx.lineTo(width - 18, innerY + innerH * 0.75);
   ctx.lineTo(width - 18, innerY + innerH);
   ctx.closePath();
   ctx.fill();
 
-  // Horizontal anamorphic lens flare line
-  ctx.fillStyle = "rgba(229, 169, 60, 0.22)";
+  ctx.fillStyle = "rgba(229, 169, 60, 0.24)";
   ctx.fillRect(18, flareY - 1.5, width - 36, 3);
 
-  // Clean architectural framing brackets in corners (not cluttered crosshair)
+  // Corner framing brackets
   ctx.strokeStyle = "rgba(243, 241, 236, 0.28)";
   ctx.lineWidth = 2;
   const pad = 34;
-  const brk = 28;
+  const brk = 26;
   ctx.beginPath();
-  // top-left
   ctx.moveTo(pad, innerY + pad + brk);
   ctx.lineTo(pad, innerY + pad);
   ctx.lineTo(pad + brk, innerY + pad);
-  // top-right
   ctx.moveTo(width - pad - brk, innerY + pad);
   ctx.lineTo(width - pad, innerY + pad);
   ctx.lineTo(width - pad, innerY + pad + brk);
-  // bottom-left
   ctx.moveTo(pad, innerY + innerH - pad - brk);
   ctx.lineTo(pad, innerY + innerH - pad);
   ctx.lineTo(pad + brk, innerY + innerH - pad);
-  // bottom-right
   ctx.moveTo(width - pad - brk, innerY + innerH - pad);
   ctx.lineTo(width - pad, innerY + innerH - pad);
   ctx.lineTo(width - pad, innerY + innerH - pad - brk);
   ctx.stroke();
 
   const cx = width / 2;
-  const cy = innerY + innerH * 0.46;
+  const cy = innerY + innerH * 0.45;
 
-  // Studio display title on projection screen
   ctx.fillStyle = "#f3f1ec";
-  ctx.font = "900 44px 'Red Hat Display', sans-serif";
+  ctx.font = "900 42px 'Red Hat Display', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(filmTitle ? filmTitle.toUpperCase() : studio.shortName, cx, cy - 16);
 
   ctx.fillStyle = "#e5a93c";
-  ctx.font = "700 20px 'Red Hat Text', sans-serif";
+  ctx.font = "700 19px 'Red Hat Text', sans-serif";
   ctx.fillText(
-    `${studio.studioName.toUpperCase()}  |  LAYAR ${studio.screenWidthM.toFixed(1)}M x ${studio.screenHeightM.toFixed(1)}M`,
+    `${studio.studioName.toUpperCase()}  |  ${aspectLabel}  |  ${studio.screenWidthM.toFixed(1)}M x ${studio.screenHeightM.toFixed(1)}M`,
     cx,
-    cy + 26
+    cy + 24
   );
 
-  // Realistic subtitle legibility test bar at bottom of cinema frame
-  ctx.fillStyle = "rgba(8, 8, 12, 0.72)";
-  ctx.fillRect(cx - 260, innerY + innerH - 54, 520, 34);
+  // Subtitle legibility test strip near bottom edge of active film frame
+  ctx.fillStyle = "rgba(8, 8, 12, 0.78)";
+  ctx.fillRect(cx - 280, innerY + innerH - 50, 560, 32);
   ctx.fillStyle = "#f3f1ec";
-  ctx.font = "500 18px 'Red Hat Text', sans-serif";
-  ctx.fillText("Cek kenyamanan baca subtitel & sudut leher dari kursi ini.", cx, innerY + innerH - 36);
+  ctx.font = "600 17px 'Red Hat Text', sans-serif";
+  ctx.fillText("Tes baca subtitel & cek halangan kepala penonton baris depan.", cx, innerY + innerH - 33);
 
-  // Moving timecode bar in top letterbox
   const prog = ((tSec * 0.08) % 1) * (width - 96);
   ctx.fillStyle = "rgba(229, 169, 60, 0.75)";
-  ctx.fillRect(48, barH - 8, prog, 3);
+  ctx.fillRect(48, Math.max(4, barH - 6), prog, 3);
 }
 
 export function CinemaStage3D({
   studio,
   seats,
   selectedSeat,
+  selectedSeatIds,
   compareSeat,
   occupiedIds,
   viewMode,
   houseLightsOn,
+  heatmapMode = false,
+  showFrontViewers = false,
+  screenAspect = "scope",
   compactHud = false,
   interactive = true,
   filmTitle,
@@ -200,10 +250,14 @@ export function CinemaStage3D({
 
   const seatsRef = useRef(seats);
   const selectedIdRef = useRef<string | null>(selectedSeat?.id ?? null);
+  const selectedIdsSetRef = useRef<Set<string>>(new Set(selectedSeatIds ?? []));
   const compareIdRef = useRef<string | null>(compareSeat?.id ?? null);
   const occupiedRef = useRef(occupiedIds);
   const viewModeRef = useRef(viewMode);
   const houseLightsRef = useRef(houseLightsOn);
+  const heatmapRef = useRef(heatmapMode);
+  const frontViewersRef = useRef(showFrontViewers);
+  const screenAspectRef = useRef(screenAspect);
   const studioRef = useRef(studio);
   const filmTitleRef = useRef(filmTitle);
   const interactiveRef = useRef(interactive);
@@ -213,10 +267,20 @@ export function CinemaStage3D({
 
   seatsRef.current = seats;
   selectedIdRef.current = selectedSeat?.id ?? null;
+  selectedIdsSetRef.current = new Set(
+    selectedSeatIds && selectedSeatIds.length > 0
+      ? selectedSeatIds
+      : selectedSeat
+        ? [selectedSeat.id]
+        : []
+  );
   compareIdRef.current = compareSeat?.id ?? null;
   occupiedRef.current = occupiedIds;
   viewModeRef.current = viewMode;
   houseLightsRef.current = houseLightsOn;
+  heatmapRef.current = heatmapMode;
+  frontViewersRef.current = showFrontViewers;
+  screenAspectRef.current = screenAspect;
   studioRef.current = studio;
   filmTitleRef.current = filmTitle;
   interactiveRef.current = interactive;
@@ -234,9 +298,13 @@ export function CinemaStage3D({
     setLookOffset({ yaw: 0, pitch: 0 });
   }, [selectedSeat?.id, studio.id]);
 
+  // Rebuild WebGL scene ONLY when studio.id changes (live eyeY/heatmap/viewers update inside RAF!)
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+
+    const currentStudio = studioRef.current;
+    const initialSeats = seatsRef.current;
 
     setWebglError(null);
     setSceneReady(false);
@@ -261,7 +329,7 @@ export function CinemaStage3D({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color("#070609");
-    scene.fog = new THREE.FogExp2("#070609", 0.015);
+    scene.fog = new THREE.FogExp2("#070609", 0.014);
 
     const camera = new THREE.PerspectiveCamera(58, initW / initH, 0.1, 140);
 
@@ -271,19 +339,29 @@ export function CinemaStage3D({
       return item;
     };
 
-    const roomWidth = Math.max(16.6, studio.cols * studio.seatPitchM + studio.aisleAfterCols.length * 0.95 + 4.4);
-    const roomDepth = studio.firstRowDistM + studio.rows * studio.rowPitchM + 4.0;
-    const roomHeight = Math.max(10.8, studio.screenBottomY + studio.screenHeightM + 2.6);
+    const aisleGapM = currentStudio.seatStyle === "standard" ? 0.95 : 1.15;
+    const roomWidth = Math.max(
+      14.8,
+      currentStudio.cols * currentStudio.seatPitchM +
+        currentStudio.aisleAfterCols.length * aisleGapM +
+        4.4
+    );
+    const roomDepth = currentStudio.firstRowDistM + currentStudio.rows * currentStudio.rowPitchM + 4.0;
+    const roomHeight = Math.max(10.5, currentStudio.screenBottomY + currentStudio.screenHeightM + 2.6);
 
-    // Lighting rig: ambient + screen bounce + warm cinema wall sconces + top overview fill
-    const ambientLight = new THREE.AmbientLight("#cfc8dc", 0.42);
+    // Lighting
+    const ambientLight = new THREE.AmbientLight("#cfc8dc", 0.44);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight("#ffebd2", "#140e16", 0.35);
+    const hemiLight = new THREE.HemisphereLight("#ffebd2", "#140e16", 0.36);
     scene.add(hemiLight);
 
     const screenBounceLight = new THREE.PointLight("#f2be6b", 18, 42, 1.3);
-    screenBounceLight.position.set(0, studio.screenBottomY + studio.screenHeightM * 0.5, 3.2);
+    screenBounceLight.position.set(
+      0,
+      currentStudio.screenBottomY + currentStudio.screenHeightM * 0.5,
+      3.2
+    );
     scene.add(screenBounceLight);
 
     const houseLightLeft = new THREE.PointLight("#ffe2b5", 0, 42, 1.4);
@@ -298,7 +376,7 @@ export function CinemaStage3D({
     topCutawayLight.position.set(5, 22, 14);
     scene.add(topCutawayLight);
 
-    // Cinema projection screen
+    // Screen canvas texture
     const screenCanvas = document.createElement("canvas");
     screenCanvas.width = 1024;
     screenCanvas.height = 512;
@@ -306,41 +384,63 @@ export function CinemaStage3D({
     const screenTex = track(new THREE.CanvasTexture(screenCanvas));
     screenTex.colorSpace = THREE.SRGBColorSpace;
 
-    const screenGeom = track(buildScreenGeometry(studio));
+    const screenGeom = track(buildScreenGeometry(currentStudio));
     const screenMat = track(new THREE.MeshBasicMaterial({ map: screenTex }));
     const screenMesh = new THREE.Mesh(screenGeom, screenMat);
-    screenMesh.position.set(0, studio.screenBottomY + studio.screenHeightM / 2, 0.14);
+    screenMesh.position.set(
+      0,
+      currentStudio.screenBottomY + currentStudio.screenHeightM / 2,
+      0.14
+    );
     scene.add(screenMesh);
 
-    // Matte black screen masking border
-    const frameGeom = track(new THREE.BoxGeometry(studio.screenWidthM + 0.9, studio.screenHeightM + 0.75, 0.14));
+    const frameGeom = track(
+      new THREE.BoxGeometry(
+        currentStudio.screenWidthM + 0.9,
+        currentStudio.screenHeightM + 0.75,
+        0.14
+      )
+    );
     const frameMat = track(new THREE.MeshStandardMaterial({ color: "#09080c", roughness: 0.92 }));
     const frameMesh = new THREE.Mesh(frameGeom, frameMat);
-    frameMesh.position.set(0, studio.screenBottomY + studio.screenHeightM / 2, 0.02);
+    frameMesh.position.set(
+      0,
+      currentStudio.screenBottomY + currentStudio.screenHeightM / 2,
+      0.02
+    );
     scene.add(frameMesh);
 
-    // Raised proscenium front stage apron + warm footlight strip
+    // Proscenium apron & warm footlight strip
     const apronGeom = track(new THREE.BoxGeometry(roomWidth - 0.5, 0.55, 2.2));
     const apronMat = track(new THREE.MeshStandardMaterial({ color: "#141118", roughness: 0.86 }));
     const apronMesh = new THREE.Mesh(apronGeom, apronMat);
     apronMesh.position.set(0, 0.275, 1.15);
     scene.add(apronMesh);
 
-    const footlightGeom = track(new THREE.BoxGeometry(studio.screenWidthM + 0.4, 0.045, 0.08));
-    const footlightMat = track(new THREE.MeshBasicMaterial({ color: studio.wallAccentHex }));
+    const footlightGeom = track(new THREE.BoxGeometry(currentStudio.screenWidthM + 0.4, 0.045, 0.08));
+    const footlightMat = track(new THREE.MeshBasicMaterial({ color: currentStudio.wallAccentHex }));
     const footlightMesh = new THREE.Mesh(footlightGeom, footlightMat);
     footlightMesh.position.set(0, 0.56, 2.22);
     scene.add(footlightMesh);
 
-    // Pleated velvet proscenium curtains framing both sides of the screen
+    // Procedural woven velvet bump texture
+    const velvetBump = track(createVelvetBumpTexture());
+
+    // Pleated velvet proscenium curtains
     const curtainMat = track(
-      new THREE.MeshStandardMaterial({ color: studio.curtainHex, roughness: 0.9, metalness: 0.04 })
+      new THREE.MeshStandardMaterial({
+        color: currentStudio.curtainHex,
+        roughness: 0.92,
+        metalness: 0.03,
+        bumpMap: velvetBump,
+        bumpScale: 0.04,
+      })
     );
-    const curtainSideW = Math.max(1.4, (roomWidth - studio.screenWidthM) / 2);
+    const curtainSideW = Math.max(1.4, (roomWidth - currentStudio.screenWidthM) / 2);
     const pleatCount = 5;
     const pleatGeom = track(new THREE.CylinderGeometry(0.24, 0.24, roomHeight, 10));
-    for (let side of [-1, 1]) {
-      const startX = side * (studio.screenWidthM / 2 + 0.45);
+    for (const side of [-1, 1]) {
+      const startX = side * (currentStudio.screenWidthM / 2 + 0.45);
       for (let p = 0; p < pleatCount; p++) {
         const pleat = new THREE.Mesh(pleatGeom, curtainMat);
         const offsetX = side * ((p / pleatCount) * (curtainSideW - 0.3));
@@ -349,7 +449,7 @@ export function CinemaStage3D({
       }
     }
 
-    // Room floor & walls
+    // Room enclosure
     const floorGeom = track(new THREE.PlaneGeometry(roomWidth, roomDepth));
     const floorMat = track(new THREE.MeshStandardMaterial({ color: "#120f16", roughness: 0.94 }));
     const floorMesh = new THREE.Mesh(floorGeom, floorMat);
@@ -376,18 +476,20 @@ export function CinemaStage3D({
     frontWall.position.set(0, roomHeight / 2, -0.2);
     scene.add(frontWall);
 
-    // Acoustic slatted side panels + XXI-style warm vertical wall sconces
+    // Acoustic side baffles + warm sconces + wall-mounted Dolby Atmos surround speakers
     const baffleGeom = track(new THREE.BoxGeometry(0.18, roomHeight * 0.72, 0.95));
     const baffleMat = track(new THREE.MeshStandardMaterial({ color: "#211c28", roughness: 0.88 }));
     const sconceFixtureGeom = track(new THREE.BoxGeometry(0.12, 1.55, 0.14));
     const sconceGlowMat = track(
       new THREE.MeshStandardMaterial({
-        color: studio.wallAccentHex,
-        emissive: studio.wallAccentHex,
+        color: currentStudio.wallAccentHex,
+        emissive: currentStudio.wallAccentHex,
         emissiveIntensity: 1.5,
         roughness: 0.35,
       })
     );
+    const speakerGeom = track(new THREE.BoxGeometry(0.32, 0.56, 0.38));
+    const speakerMat = track(new THREE.MeshStandardMaterial({ color: "#0d0c11", roughness: 0.65, metalness: 0.25 }));
 
     const wallSegments = 6;
     for (let i = 0; i < wallSegments; i++) {
@@ -397,27 +499,32 @@ export function CinemaStage3D({
         baffle.position.set(side * (roomWidth / 2 - 0.22), roomHeight * 0.44, zPos);
         scene.add(baffle);
 
-        // Warm vertical wall sconce every segment
         const sconce = new THREE.Mesh(sconceFixtureGeom, sconceGlowMat);
-        sconce.position.set(side * (roomWidth / 2 - 0.33), 2.5 + i * 0.35, zPos + 0.72);
+        sconce.position.set(side * (roomWidth / 2 - 0.33), 2.5 + i * 0.34, zPos + 0.72);
         scene.add(sconce);
+
+        // Angled surround speaker pods mounted above sconces
+        if (i >= 1) {
+          const spk = new THREE.Mesh(speakerGeom, speakerMat);
+          spk.position.set(side * (roomWidth / 2 - 0.36), 4.8 + i * 0.28, zPos);
+          spk.rotation.z = side * 0.24;
+          scene.add(spk);
+        }
       }
     }
 
-    // Glowing green KELUAR (EXIT) signs near front side doors
+    // Glowing green KELUAR exit signs
     const exitTex = track(createExitSignTexture());
     const exitGeom = track(new THREE.BoxGeometry(0.08, 0.36, 0.92));
-    const exitMat = track(
-      new THREE.MeshBasicMaterial({ map: exitTex })
-    );
+    const exitMat = track(new THREE.MeshBasicMaterial({ map: exitTex }));
     for (const side of [-1, 1]) {
       const sign = new THREE.Mesh(exitGeom, exitMat);
       sign.position.set(side * (roomWidth / 2 - 0.26), 2.65, 2.3);
       scene.add(sign);
     }
 
-    // Rear projection booth window + volumetric projector beam
-    const boothY = Math.max(roomHeight - 2.1, studio.rows * studio.rowRiseM + 2.8);
+    // Rear projection booth + volumetric light cone
+    const boothY = Math.max(roomHeight - 2.1, currentStudio.rows * currentStudio.rowRiseM + 2.8);
     const boothFrameGeom = track(new THREE.BoxGeometry(2.6, 0.95, 0.16));
     const boothFrameMat = track(new THREE.MeshStandardMaterial({ color: "#0b0a0f", roughness: 0.5 }));
     const boothFrame = new THREE.Mesh(boothFrameGeom, boothFrameMat);
@@ -431,12 +538,11 @@ export function CinemaStage3D({
     lensMesh.rotation.y = Math.PI;
     scene.add(lensMesh);
 
-    // Subtle projector light cone stretching toward screen
-    const screenMidY = studio.screenBottomY + studio.screenHeightM / 2;
+    const screenMidY = currentStudio.screenBottomY + currentStudio.screenHeightM / 2;
     const beamStart = new THREE.Vector3(0, boothY, roomDepth - 0.55);
     const beamEnd = new THREE.Vector3(0, screenMidY, 0.5);
     const beamLen = beamStart.distanceTo(beamEnd);
-    const beamGeom = track(new THREE.ConeGeometry(studio.screenWidthM * 0.36, beamLen, 20, 1, true));
+    const beamGeom = track(new THREE.ConeGeometry(currentStudio.screenWidthM * 0.36, beamLen, 20, 1, true));
     const beamMat = track(
       new THREE.MeshBasicMaterial({
         color: "#f5d79b",
@@ -454,7 +560,7 @@ export function CinemaStage3D({
     beamMesh.rotateX(-Math.PI / 2);
     scene.add(beamMesh);
 
-    // Acoustic ceiling group (automatically hidden in elevated topdown cutaway mode!)
+    // Acoustic ceiling + overhead Dolby Atmos ceiling speaker pods
     const ceilingGroup = new THREE.Group();
     const ceilingSlabGeom = track(new THREE.BoxGeometry(roomWidth, 0.25, roomDepth));
     const ceilingSlabMat = track(new THREE.MeshStandardMaterial({ color: "#0c0a10", roughness: 0.95 }));
@@ -464,28 +570,33 @@ export function CinemaStage3D({
 
     const ribGeom = track(new THREE.BoxGeometry(roomWidth - 0.8, 0.32, 0.45));
     const ribMat = track(new THREE.MeshStandardMaterial({ color: "#191520", roughness: 0.9 }));
-    for (let z = 2.4; z < roomDepth - 1.5; z += 2.6) {
+    const atmosPodGeom = track(new THREE.BoxGeometry(0.46, 0.22, 0.46));
+    for (let z = 2.6; z < roomDepth - 1.8; z += 2.6) {
       const rib = new THREE.Mesh(ribGeom, ribMat);
       rib.position.set(0, roomHeight - 0.25, z);
       ceilingGroup.add(rib);
+
+      for (const side of [-1, 1]) {
+        const pod = new THREE.Mesh(atmosPodGeom, speakerMat);
+        pod.position.set(side * (roomWidth * 0.22), roomHeight - 0.42, z);
+        ceilingGroup.add(pod);
+      }
     }
     scene.add(ceilingGroup);
 
-    // Stepped stadium risers + burgundy aisle runner carpets + glowing amber LED step strips
+    // Risers + burgundy aisle runner carpets + LED step strips + glowing Row Letter Markers (A..K)
     const riserMat = track(new THREE.MeshStandardMaterial({ color: "#1a1622", roughness: 0.9 }));
     const carpetMat = track(new THREE.MeshStandardMaterial({ color: "#3d121c", roughness: 0.95 }));
     const stepLedMat = track(new THREE.MeshBasicMaterial({ color: "#e5a93c" }));
 
-    // Compute exact aisle X coordinates matching studios.ts
-    const aisleGapM = 0.95;
     const rawColX: number[] = [];
     const aisleCentersX: number[] = [];
     let cursor = 0;
-    for (let col = 1; col <= studio.cols; col++) {
+    for (let col = 1; col <= currentStudio.cols; col++) {
       rawColX.push(cursor);
-      cursor += studio.seatPitchM;
-      if (studio.aisleAfterCols.includes(col)) {
-        aisleCentersX.push(cursor + aisleGapM / 2 - studio.seatPitchM / 2);
+      cursor += currentStudio.seatPitchM;
+      if (currentStudio.aisleAfterCols.includes(col)) {
+        aisleCentersX.push(cursor + aisleGapM / 2 - currentStudio.seatPitchM / 2);
         cursor += aisleGapM;
       }
     }
@@ -493,50 +604,77 @@ export function CinemaStage3D({
     const finalAisleXs = aisleCentersX.map((ax) => ax - xCenterOffset);
 
     const ledStripSideGeom = track(new THREE.BoxGeometry(0.16, 0.028, 0.32));
-    const ledStripAisleGeom = track(new THREE.BoxGeometry(0.84, 0.026, 0.05));
+    const ledStripAisleGeom = track(new THREE.BoxGeometry(aisleGapM - 0.12, 0.026, 0.05));
+    const markerPlateGeom = track(new THREE.PlaneGeometry(0.24, 0.24));
 
-    for (let r = 0; r < studio.rows; r++) {
-      const z = studio.firstRowDistM + r * studio.rowPitchM;
-      const y = r * studio.rowRiseM;
+    for (let r = 0; r < currentStudio.rows; r++) {
+      const rowLetter = String.fromCharCode(65 + r);
+      const z = currentStudio.firstRowDistM + r * currentStudio.rowPitchM;
+      const y = r * currentStudio.rowRiseM;
       const riserHeight = y + 0.18;
-      const riserGeom = track(new THREE.BoxGeometry(roomWidth - 0.7, riserHeight, studio.rowPitchM + 0.02));
+      const riserGeom = track(
+        new THREE.BoxGeometry(roomWidth - 0.7, riserHeight, currentStudio.rowPitchM + 0.02)
+      );
       const riser = new THREE.Mesh(riserGeom, riserMat);
       riser.position.set(0, riserHeight / 2 - 0.18, z);
       scene.add(riser);
 
-      // Side step markers
       for (const side of [-1, 1]) {
         const sLed = new THREE.Mesh(ledStripSideGeom, stepLedMat);
-        sLed.position.set(side * (roomWidth / 2 - 0.85), y + 0.018, z - studio.rowPitchM * 0.42);
+        sLed.position.set(side * (roomWidth / 2 - 0.85), y + 0.018, z - currentStudio.rowPitchM * 0.42);
         scene.add(sLed);
       }
 
-      // Carpeted aisle runners + glowing front-edge step LEDs along each aisle
+      const rowTex = track(createRowMarkerTexture(rowLetter));
+      const rowMarkerMat = track(new THREE.MeshBasicMaterial({ map: rowTex }));
+
       for (const ax of finalAisleXs) {
-        const carpetGeom = track(new THREE.BoxGeometry(0.92, 0.02, studio.rowPitchM + 0.02));
+        const carpetGeom = track(new THREE.BoxGeometry(aisleGapM - 0.04, 0.02, currentStudio.rowPitchM + 0.02));
         const carpet = new THREE.Mesh(carpetGeom, carpetMat);
         carpet.position.set(ax, y + 0.012, z);
         scene.add(carpet);
 
         const aLed = new THREE.Mesh(ledStripAisleGeom, stepLedMat);
-        aLed.position.set(ax, y + 0.028, z - studio.rowPitchM * 0.46);
+        aLed.position.set(ax, y + 0.028, z - currentStudio.rowPitchM * 0.46);
         scene.add(aLed);
+
+        // Glowing brass row letter plaque flat on aisle step edge
+        const plaque = new THREE.Mesh(markerPlateGeom, rowMarkerMat);
+        plaque.rotation.x = -Math.PI / 2;
+        plaque.position.set(ax, y + 0.032, z - currentStudio.rowPitchM * 0.24);
+        scene.add(plaque);
       }
     }
 
-    // Multi-part realistic plush cinema seats via InstancedMesh (5 instanced layers!)
-    const seatCount = seats.length;
-    const cushionGeom = track(new THREE.BoxGeometry(0.45, 0.14, 0.45));
-    const backGeom = track(new THREE.BoxGeometry(0.46, 0.56, 0.12));
-    const headrestGeom = track(new THREE.BoxGeometry(0.42, 0.17, 0.15));
-    const armGeom = track(new THREE.BoxGeometry(0.065, 0.1, 0.42));
-    const pedestalGeom = track(new THREE.BoxGeometry(0.18, 0.36, 0.24));
+    // Contoured plush seats tailored to studio seatStyle (standard / recliner / velvet bed)
+    const seatCount = initialSeats.length;
+    const isRecliner = currentStudio.seatStyle === "recliner";
+    const isBed = currentStudio.seatStyle === "bed";
+
+    const seatW = isBed ? 0.82 : isRecliner ? 0.72 : 0.45;
+    const cushionD = isBed ? 1.15 : isRecliner ? 0.72 : 0.45;
+    const backTilt = isBed ? -0.28 : isRecliner ? -0.22 : -0.14;
+
+    const cushionGeom = track(new THREE.BoxGeometry(seatW, isBed ? 0.22 : 0.14, cushionD));
+    const backGeom = track(new THREE.BoxGeometry(seatW + 0.01, 0.56, 0.13));
+    const headrestGeom = track(new THREE.BoxGeometry(seatW * 0.9, 0.19, 0.16));
+    const armGeom = track(new THREE.BoxGeometry(isRecliner ? 0.12 : 0.065, 0.12, cushionD * 0.92));
+    const pedestalGeom = track(new THREE.BoxGeometry(isBed ? seatW * 0.8 : 0.18, 0.34, 0.28));
 
     const plushMat = track(
-      new THREE.MeshStandardMaterial({ roughness: 0.78, metalness: 0.06 })
+      new THREE.MeshStandardMaterial({
+        roughness: 0.76,
+        metalness: 0.06,
+        bumpMap: velvetBump,
+        bumpScale: 0.03,
+      })
     );
     const frameHardwareMat = track(
-      new THREE.MeshStandardMaterial({ color: "#15141a", roughness: 0.52, metalness: 0.35 })
+      new THREE.MeshStandardMaterial({
+        color: isRecliner ? "#2c221b" : "#15141a",
+        roughness: 0.52,
+        metalness: 0.35,
+      })
     );
 
     const cushionInst = new THREE.InstancedMesh(cushionGeom, plushMat, seatCount);
@@ -547,45 +685,41 @@ export function CinemaStage3D({
     const pedestalInst = new THREE.InstancedMesh(pedestalGeom, frameHardwareMat, seatCount);
 
     const dummy = new THREE.Object3D();
-    seats.forEach((seat, idx) => {
-      const vipScale = seat.isVip ? 1.08 : 1.0;
+    initialSeats.forEach((seat, idx) => {
+      const vipScale = seat.isVip && currentStudio.seatStyle === "standard" ? 1.08 : 1.0;
 
-      // Pedestal leg
       dummy.position.set(seat.x, seat.y + 0.18, seat.z + 0.04);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       pedestalInst.setMatrixAt(idx, dummy.matrix);
 
-      // Seat cushion
-      dummy.position.set(seat.x, seat.y + 0.41, seat.z);
+      dummy.position.set(seat.x, seat.y + 0.41, seat.z - (isBed ? 0.25 : 0));
       dummy.rotation.set(-0.04, 0, 0);
       dummy.scale.set(vipScale, 1, vipScale);
       dummy.updateMatrix();
       cushionInst.setMatrixAt(idx, dummy.matrix);
 
-      // Tall plush backrest
-      dummy.position.set(seat.x, seat.y + 0.73, seat.z + 0.21);
-      dummy.rotation.set(-0.14, 0, 0);
+      dummy.position.set(seat.x, seat.y + 0.73, seat.z + (isBed ? 0.28 : 0.22));
+      dummy.rotation.set(backTilt, 0, 0);
       dummy.scale.set(vipScale, 1, 1);
       dummy.updateMatrix();
       backInst.setMatrixAt(idx, dummy.matrix);
 
-      // Contoured headrest bolster
-      dummy.position.set(seat.x, seat.y + 1.03, seat.z + 0.25);
+      dummy.position.set(seat.x, seat.y + 1.03, seat.z + (isBed ? 0.34 : 0.26));
       dummy.rotation.set(-0.08, 0, 0);
       dummy.scale.set(vipScale, 1, 1);
       dummy.updateMatrix();
       headrestInst.setMatrixAt(idx, dummy.matrix);
 
-      // Left & Right armrests
-      dummy.position.set(seat.x - 0.255, seat.y + 0.56, seat.z + 0.04);
+      const armOffset = seatW / 2 + (isRecliner ? 0.05 : 0.03);
+      dummy.position.set(seat.x - armOffset, seat.y + 0.56, seat.z + 0.02);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       armLeftInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(seat.x + 0.255, seat.y + 0.56, seat.z + 0.04);
+      dummy.position.set(seat.x + armOffset, seat.y + 0.56, seat.z + 0.02);
       dummy.updateMatrix();
       armRightInst.setMatrixAt(idx, dummy.matrix);
     });
@@ -595,36 +729,117 @@ export function CinemaStage3D({
       scene.add(inst);
     });
 
-    // Cinema-authentic seat color coding
-    const baseUpholstery = new THREE.Color(studio.seatUpholsteryHex);
+    // Front-viewer head & shoulder silhouettes (175cm seated viewer -> head top at y + 1.28m)
+    const viewerMat = track(
+      new THREE.MeshStandardMaterial({ color: "#121017", roughness: 0.85, metalness: 0.04 })
+    );
+    const headGeom = track(new THREE.SphereGeometry(0.115, 12, 10));
+    const torsoGeom = track(new THREE.BoxGeometry(0.36, 0.38, 0.2));
+    const headInst = new THREE.InstancedMesh(headGeom, viewerMat, seatCount);
+    const torsoInst = new THREE.InstancedMesh(torsoGeom, viewerMat, seatCount);
+    headInst.visible = false;
+    torsoInst.visible = false;
+    scene.add(headInst);
+    scene.add(torsoInst);
+
+    function updateViewerSilhouettes() {
+      const show = frontViewersRef.current;
+      headInst.visible = show;
+      torsoInst.visible = show;
+      if (!show) return;
+
+      const allSeats = seatsRef.current;
+      const occ = occupiedRef.current;
+      const selSeat = allSeats.find((s) => s.id === selectedIdRef.current);
+
+      for (let i = 0; i < allSeats.length; i++) {
+        const s = allSeats[i];
+        // Show silhouette on occupied seats + directly in front of the active POV seat (within 1 col)
+        const isDirectlyInFront =
+          selSeat !== undefined &&
+          s.rowIndex === selSeat.rowIndex - 1 &&
+          Math.abs(s.colNumber - selSeat.colNumber) <= 1;
+        const shouldRender = (occ.has(s.id) || isDirectlyInFront) && !selectedIdsSetRef.current.has(s.id);
+
+        if (shouldRender) {
+          dummy.position.set(s.x, s.y + 1.18, s.z + 0.04);
+          dummy.rotation.set(0, 0, 0);
+          dummy.scale.set(1, 1.12, 1);
+          dummy.updateMatrix();
+          headInst.setMatrixAt(i, dummy.matrix);
+
+          dummy.position.set(s.x, s.y + 0.84, s.z + 0.06);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          torsoInst.setMatrixAt(i, dummy.matrix);
+        } else {
+          dummy.position.set(0, -20, 0);
+          dummy.scale.set(0.001, 0.001, 0.001);
+          dummy.updateMatrix();
+          headInst.setMatrixAt(i, dummy.matrix);
+          torsoInst.setMatrixAt(i, dummy.matrix);
+        }
+      }
+      headInst.instanceMatrix.needsUpdate = true;
+      torsoInst.instanceMatrix.needsUpdate = true;
+    }
+
+    // Seat color palettes (standard cinema vs ergonomic heatmap mode)
+    const baseUpholstery = new THREE.Color(currentStudio.seatUpholsteryHex);
     const colorVip = new THREE.Color("#6b4c1e");
     const colorSweet = baseUpholstery.clone().lerp(new THREE.Color("#e5a93c"), 0.34);
     const colorOccupied = new THREE.Color("#231c24");
     const colorSelected = new THREE.Color("#10b981");
+    const colorCompanion = new THREE.Color("#34d399");
     const colorCompare = new THREE.Color("#f59e0b");
     const colorHover = new THREE.Color("#f3f1ec");
     const headBaseTint = baseUpholstery.clone().multiplyScalar(1.16);
 
+    const heatBest = new THREE.Color("#10b981");
+    const heatMid = new THREE.Color("#e5a93c");
+    const heatBad = new THREE.Color("#d93829");
+
     function updateSeatColors() {
       const selId = selectedIdRef.current;
+      const selSet = selectedIdsSetRef.current;
       const cmpId = compareIdRef.current;
       const occ = occupiedRef.current;
       const hovId = hoveredIdRef.current;
       const allSeats = seatsRef.current;
+      const isHeat = heatmapRef.current;
 
       for (let i = 0; i < allSeats.length; i++) {
         const s = allSeats[i];
-        let c = s.isVip ? colorVip : baseUpholstery;
-        let hc = s.isVip ? new THREE.Color("#e5a93c") : headBaseTint;
+        let c: THREE.Color;
+        let hc: THREE.Color;
 
-        if (s.zone === "sweet-spot" && !occ.has(s.id)) {
-          c = colorSweet;
-          hc = new THREE.Color("#e5a93c");
+        if (isHeat) {
+          if (occ.has(s.id)) {
+            c = colorOccupied;
+            hc = colorOccupied;
+          } else if (s.comfortScore >= 82) {
+            c = heatBest;
+            hc = heatBest;
+          } else if (s.comfortScore >= 64) {
+            c = heatMid;
+            hc = heatMid;
+          } else {
+            c = heatBad;
+            hc = heatBad;
+          }
+        } else {
+          c = s.isVip ? colorVip : baseUpholstery;
+          hc = s.isVip ? new THREE.Color("#e5a93c") : headBaseTint;
+          if (s.zone === "sweet-spot" && !occ.has(s.id)) {
+            c = colorSweet;
+            hc = new THREE.Color("#e5a93c");
+          }
+          if (occ.has(s.id)) {
+            c = colorOccupied;
+            hc = colorOccupied;
+          }
         }
-        if (occ.has(s.id)) {
-          c = colorOccupied;
-          hc = colorOccupied;
-        }
+
         if (s.id === hovId && !occ.has(s.id)) {
           c = colorHover;
           hc = colorHover;
@@ -633,9 +848,9 @@ export function CinemaStage3D({
           c = colorCompare;
           hc = colorCompare;
         }
-        if (s.id === selId) {
-          c = colorSelected;
-          hc = colorSelected;
+        if (selSet.has(s.id)) {
+          c = s.id === selId ? colorSelected : colorCompanion;
+          hc = s.id === selId ? colorHover : colorCompanion;
         }
 
         cushionInst.setColorAt(i, c);
@@ -648,8 +863,8 @@ export function CinemaStage3D({
       if (headrestInst.instanceColor) headrestInst.instanceColor.needsUpdate = true;
     }
 
-    // Immediate initial camera position based on starting mode
-    const focusZ = studio.firstRowDistM + (studio.rows * studio.rowPitchM) * 0.45;
+    // Immediate initial camera position
+    const focusZ = currentStudio.firstRowDistM + currentStudio.rows * currentStudio.rowPitchM * 0.45;
     if (viewModeRef.current === "intro") {
       camera.position.set(-7.5, 9.5, roomDepth * 0.78);
       camera.lookAt(0, screenMidY * 0.72, 2.2);
@@ -658,7 +873,8 @@ export function CinemaStage3D({
       camera.lookAt(0, 2.1, focusZ * 0.76);
     } else if (viewModeRef.current === "pov") {
       const initSeat =
-        seats.find((s) => s.id === selectedIdRef.current) ?? seats[Math.floor(seats.length / 2)];
+        initialSeats.find((s) => s.id === selectedIdRef.current) ??
+        initialSeats[Math.floor(initialSeats.length / 2)];
       if (initSeat) {
         camera.position.set(initSeat.x, initSeat.eyeY, initSeat.z);
         camera.lookAt(0, screenMidY, 0);
@@ -668,7 +884,7 @@ export function CinemaStage3D({
       camera.lookAt(0, 3.2, 4.5);
     }
 
-    // Raycasting & pointer controls
+    // Pointer controls & raycasting
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let dragging = false;
@@ -799,12 +1015,12 @@ export function CinemaStage3D({
           screenCanvas.height,
           tSec,
           studioRef.current,
+          screenAspectRef.current,
           filmTitleRef.current
         );
         screenTex.needsUpdate = true;
       }
 
-      // Dynamic cinema lighting + cutaway ceiling logic
       const mode = viewModeRef.current;
       const isElevatedView = mode === "topdown" || mode === "intro";
       ceilingGroup.visible = !isElevatedView;
@@ -823,13 +1039,13 @@ export function CinemaStage3D({
         : 18 + Math.sin(tSec * 1.9) * 2.1;
 
       updateSeatColors();
+      updateViewerSilhouettes();
 
       const activeSeat =
         seatsRef.current.find((s) => s.id === selectedIdRef.current) ??
         seatsRef.current[Math.floor(seatsRef.current.length / 2)];
 
       if (mode === "intro") {
-        // Dramatic slow architectural sweep showcasing the whole XXI auditorium during loading
         const sweepAngle = -0.35 + Math.sin(tSec * 0.7) * 0.35;
         const radius = Math.max(16.5, roomDepth * 0.92);
         camTargetLook.current.set(0, screenMidY * 0.58, focusZ * 0.65);
@@ -839,14 +1055,13 @@ export function CinemaStage3D({
           focusZ * 0.6 + Math.cos(sweepAngle) * radius * 0.78
         );
       } else if (mode === "topdown") {
-        // Architectural elevated top-down cutaway view looking down onto the seats and screen
-        const tdDist = Math.max(17.5, roomDepth * 1.05);
+        const tdDist = Math.max(16.5, roomDepth * 1.05);
         const yaw = topdownOffset.current.yaw;
-        const elevation = 15.8 + topdownOffset.current.pitch * 8;
+        const elevation = 15.4 + topdownOffset.current.pitch * 8;
         camTargetLook.current.set(0, 1.6, focusZ * 0.72);
         camTargetPos.current.set(
           Math.sin(yaw) * tdDist * 0.68,
-          Math.max(10.5, elevation),
+          Math.max(10.2, elevation),
           focusZ * 0.5 + Math.cos(yaw) * tdDist * 0.76
         );
       } else if (mode === "pov" && activeSeat) {
@@ -865,7 +1080,7 @@ export function CinemaStage3D({
         );
       } else {
         const { theta, phi, radius } = orbitSpherical.current;
-        camTargetLook.current.set(0, studio.screenBottomY + 1.9, focusZ * 0.62);
+        camTargetLook.current.set(0, currentStudio.screenBottomY + 1.9, focusZ * 0.62);
         camTargetPos.current.set(
           camTargetLook.current.x + radius * Math.sin(phi) * Math.sin(theta),
           Math.max(1.5, camTargetLook.current.y + radius * Math.cos(phi)),
@@ -873,11 +1088,11 @@ export function CinemaStage3D({
         );
       }
 
-      camera.position.lerp(camTargetPos.current, 0.11);
+      camera.position.lerp(camTargetPos.current, 0.12);
       const currentLook = new THREE.Vector3(0, 0, -1)
         .applyQuaternion(camera.quaternion)
         .add(camera.position);
-      currentLook.lerp(camTargetLook.current, 0.14);
+      currentLook.lerp(camTargetLook.current, 0.15);
       camera.lookAt(currentLook);
 
       renderer.render(scene, camera);
@@ -901,7 +1116,7 @@ export function CinemaStage3D({
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
     };
-  }, [studio, seats]);
+  }, [studio.id]);
 
   const handleResetLook = () => {
     povAngles.current = { yaw: 0, pitch: 0 };
@@ -988,13 +1203,21 @@ export function CinemaStage3D({
             </div>
           </div>
 
+          {heatmapMode && (
+            <div className="viewport-heatmap-legend" aria-label="Legenda Heatmap 3D">
+              <span><i style={{ background: "#10b981" }} /> Sweet Spot (82+)</span>
+              <span><i style={{ background: "#e5a93c" }} /> Seimbang (64-81)</span>
+              <span><i style={{ background: "#d93829" }} /> Dongak / Samping</span>
+            </div>
+          )}
+
           {hoveredSeat && (
             <div className="viewport-hover-tip">
               <strong>Kursi {hoveredSeat.id}</strong>
               {" · "}
               {hoveredSeat.distanceM} m
               {" · "}
-              {occupiedIds.has(hoveredSeat.id) ? "Terisi" : zoneLabelId(hoveredSeat.zone)}
+              {occupiedIds.has(hoveredSeat.id) ? "Terisi" : `${hoveredSeat.comfortScore}/100 · ${zoneLabelId(hoveredSeat.zone)}`}
             </div>
           )}
         </>

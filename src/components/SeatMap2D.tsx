@@ -4,6 +4,7 @@ interface SeatMap2DProps {
   studio: CinemaStudioSpec;
   seats: ComputedSeat[];
   selectedSeatId: string | null;
+  selectedSeatIds?: string[];
   compareSeatId: string | null;
   compareMode: boolean;
   occupiedIds: Set<string>;
@@ -14,6 +15,7 @@ export function SeatMap2D({
   studio,
   seats,
   selectedSeatId,
+  selectedSeatIds,
   compareSeatId,
   compareMode,
   occupiedIds,
@@ -23,6 +25,14 @@ export function SeatMap2D({
   for (let r = 0; r < studio.rows; r++) {
     rows.push(seats.filter((s) => s.rowIndex === r));
   }
+
+  const cartSet = new Set(
+    selectedSeatIds && selectedSeatIds.length > 0
+      ? selectedSeatIds
+      : selectedSeatId
+        ? [selectedSeatId]
+        : []
+  );
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -37,14 +47,16 @@ export function SeatMap2D({
                 <span className="row-code">{rowLabel}</span>
                 {rowSeats.map((seat) => {
                   const isOcc = occupiedIds.has(seat.id);
-                  const isSelected = seat.id === selectedSeatId;
+                  const isActivePov = seat.id === selectedSeatId;
+                  const isInCart = cartSet.has(seat.id);
                   const isCompared = seat.id === compareSeatId;
                   const classes = [
                     "seat-btn",
                     seat.isVip ? "vip" : "",
                     seat.zone === "sweet-spot" ? "sweet" : "",
                     isOcc ? "occupied" : "",
-                    isSelected ? "selected" : "",
+                    isInCart && !isActivePov ? "companion" : "",
+                    isActivePov ? "selected" : "",
                     isCompared ? "compared" : "",
                   ]
                     .filter(Boolean)
@@ -52,11 +64,13 @@ export function SeatMap2D({
 
                   const statusText = isOcc
                     ? "Terisi"
-                    : isSelected
-                      ? "Dipilih"
-                      : isCompared
-                        ? "Pembanding"
-                        : zoneLabelId(seat.zone);
+                    : isActivePov
+                      ? "POV Aktif"
+                      : isInCart
+                        ? "Dipilih (Rombongan)"
+                        : isCompared
+                          ? "Pembanding"
+                          : zoneLabelId(seat.zone);
 
                   return (
                     <span key={seat.id} style={{ display: "inline-flex", alignItems: "center" }}>
@@ -66,7 +80,7 @@ export function SeatMap2D({
                         className={classes}
                         onClick={() => onSelectSeat(seat.id)}
                         aria-label={`Kursi ${seat.id}, ${statusText}, jarak ${seat.distanceM} meter`}
-                        aria-pressed={isSelected || (compareMode && isCompared)}
+                        aria-pressed={isInCart || (compareMode && isCompared)}
                         title={`${seat.id} · ${seat.distanceM}m · ${statusText}`}
                       >
                         {seat.colNumber}
@@ -92,13 +106,17 @@ export function SeatMap2D({
         <span className="legend-item">
           <span
             className="swatch"
-            style={{ background: "var(--seat-available)", border: "1px solid var(--accent-brass)" }}
+            style={{ background: "var(--seat-available)", border: "2px solid var(--accent)" }}
           />
           Sweet Spot
         </span>
         <span className="legend-item">
           <span className="swatch" style={{ background: "var(--seat-selected)" }} />
           POV Aktif
+        </span>
+        <span className="legend-item">
+          <span className="swatch" style={{ background: "#34d399" }} />
+          Rombongan
         </span>
         <span className="legend-item">
           <span className="swatch" style={{ background: "var(--seat-compare)" }} />

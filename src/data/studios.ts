@@ -1,12 +1,23 @@
-export type StudioId = "xxi-deluxe" | "xxi-imax" | "cgv-starium" | "cinepolis-macro";
+export type StudioId =
+  | "xxi-deluxe"
+  | "xxi-imax"
+  | "xxi-premiere"
+  | "cgv-starium"
+  | "cgv-velvet"
+  | "cinepolis-macro";
+
+export type CityFilter = "Semua" | "Jakarta" | "Bandung" | "Surabaya" | "Lainnya";
+export type ScreenAspectMode = "scope" | "imax" | "flat";
 
 export interface CinemaStudioSpec {
   id: StudioId;
   brand: string;
   studioName: string;
   shortName: string;
+  cities: Exclude<CityFilter, "Semua">[];
   sampleLocations: string;
   tagline: string;
+  seatStyle: "standard" | "recliner" | "bed";
   screenWidthM: number;
   screenHeightM: number;
   screenBottomY: number;
@@ -34,6 +45,7 @@ export interface ScreeningFilm {
   durationMin: number;
   rating: string;
   formatNote: string;
+  defaultAspect: ScreenAspectMode;
 }
 
 export const SAMPLE_FILMS: ScreeningFilm[] = [
@@ -44,6 +56,7 @@ export const SAMPLE_FILMS: ScreeningFilm[] = [
     durationMin: 132,
     rating: "R13+",
     formatNote: "Simulasi 2D Scope 2.39:1",
+    defaultAspect: "scope",
   },
   {
     id: "merapi-zero",
@@ -52,6 +65,7 @@ export const SAMPLE_FILMS: ScreeningFilm[] = [
     durationMin: 144,
     rating: "D17+",
     formatNote: "Simulasi IMAX 1.90:1",
+    defaultAspect: "imax",
   },
   {
     id: "kereta-malam",
@@ -59,11 +73,13 @@ export const SAMPLE_FILMS: ScreeningFilm[] = [
     genre: "Misteri",
     durationMin: 118,
     rating: "R13+",
-    formatNote: "Simulasi Dolby Atmos",
+    formatNote: "Simulasi Flat 1.85:1 Atmos",
+    defaultAspect: "flat",
   },
 ];
 
 export const SHOWTIMES = ["14:15", "17:00", "19:30", "21:45"] as const;
+export const CITY_FILTERS: CityFilter[] = ["Semua", "Jakarta", "Bandung", "Surabaya", "Lainnya"];
 
 export type SeatComfortZone =
   | "sweet-spot"
@@ -97,8 +113,10 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     brand: "XXI",
     studioName: "XXI Deluxe (Reguler)",
     shortName: "XXI DELUXE",
-    sampleLocations: "Ref: Tunjungan Plaza / Grand Indonesia XXI",
+    cities: ["Jakarta", "Bandung", "Surabaya", "Lainnya"],
+    sampleLocations: "Ref: Tunjungan Plaza / Grand Indonesia / Ciwalk XXI",
     tagline: "Studio reguler klasik dengan layar datar 12.6m, lorong tengah tunggal, dan dinding akustik hangat.",
+    seatStyle: "standard",
     screenWidthM: 12.6,
     screenHeightM: 5.3,
     screenBottomY: 1.5,
@@ -123,8 +141,10 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     brand: "XXI",
     studioName: "XXI IMAX",
     shortName: "XXI IMAX",
-    sampleLocations: "Ref: Gandaria City / Pakuwon / Kelapa Gading IMAX",
+    cities: ["Jakarta", "Surabaya", "Lainnya"],
+    sampleLocations: "Ref: Gandaria City / Kelapa Gading / Pakuwon / DeliPark IMAX",
     tagline: "Layar melengkung raksasa 20.4m dengan tribun curam 0.41m per baris agar pandangan tetap bebas.",
+    seatStyle: "standard",
     screenWidthM: 20.4,
     screenHeightM: 11.0,
     screenBottomY: 1.1,
@@ -145,12 +165,42 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     wallAccentHex: "#4f8ef7",
   },
   {
+    id: "xxi-premiere",
+    brand: "XXI",
+    studioName: "XXI The Premiere",
+    shortName: "THE PREMIERE",
+    cities: ["Jakarta", "Bandung", "Surabaya", "Lainnya"],
+    sampleLocations: "Ref: Plaza Senayan / Tunjungan Plaza 5 / TSM Bandung Premiere",
+    tagline: "Studio eksklusif 40 kursi recliner kulit lebar berpasangan dengan ruang kaki 1.75m dan jarak pandang tenang.",
+    seatStyle: "recliner",
+    screenWidthM: 10.8,
+    screenHeightM: 4.6,
+    screenBottomY: 1.6,
+    screenCurveRadiusM: 0,
+    rows: 5,
+    cols: 8,
+    aisleAfterCols: [2, 6],
+    firstRowDistM: 5.4,
+    rowPitchM: 1.75,
+    rowRiseM: 0.34,
+    seatPitchM: 0.92,
+    vipLastRows: 5,
+    ticketPriceIdr: 150000,
+    vipPriceIdr: 150000,
+    referenceNote: "Dimensi preset referensi studio Premiere 40 recliner.",
+    seatUpholsteryHex: "#4e3322",
+    curtainHex: "#2d1d15",
+    wallAccentHex: "#e5a93c",
+  },
+  {
     id: "cgv-starium",
     brand: "CGV",
     studioName: "CGV Starium",
     shortName: "CGV STARIUM",
+    cities: ["Jakarta", "Bandung"],
     sampleLocations: "Ref: CGV Grand Indonesia / Paris Van Java",
     tagline: "Layar ultra-lebar 19.2m dengan dua lorong akses dan deretan Sweetbox di baris paling belakang.",
+    seatStyle: "standard",
     screenWidthM: 19.2,
     screenHeightM: 8.1,
     screenBottomY: 1.35,
@@ -171,12 +221,42 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     wallAccentHex: "#e5583c",
   },
   {
+    id: "cgv-velvet",
+    brand: "CGV",
+    studioName: "CGV Velvet Class",
+    shortName: "CGV VELVET",
+    cities: ["Jakarta", "Bandung", "Surabaya"],
+    sampleLocations: "Ref: CGV Pacific Place / Central Park / Paskal 23",
+    tagline: "Studio sofa-bed santai 36 tempat duduk dengan kemiringan tribun ekstra nyaman dan ruang kaki luas.",
+    seatStyle: "bed",
+    screenWidthM: 11.4,
+    screenHeightM: 4.9,
+    screenBottomY: 1.55,
+    screenCurveRadiusM: 0,
+    rows: 6,
+    cols: 6,
+    aisleAfterCols: [2, 4],
+    firstRowDistM: 5.2,
+    rowPitchM: 1.85,
+    rowRiseM: 0.36,
+    seatPitchM: 1.05,
+    vipLastRows: 6,
+    ticketPriceIdr: 180000,
+    vipPriceIdr: 180000,
+    referenceNote: "Dimensi preset referensi Velvet Class 36 kursi sofa.",
+    seatUpholsteryHex: "#5d182d",
+    curtainHex: "#310d19",
+    wallAccentHex: "#e5a93c",
+  },
+  {
     id: "cinepolis-macro",
     brand: "Cinepolis",
     studioName: "Cinepolis Macro XE",
     shortName: "MACRO XE",
-    sampleLocations: "Ref: Cinepolis Pejaten / Mangga Dua Square",
+    cities: ["Jakarta", "Lainnya"],
+    sampleLocations: "Ref: Cinepolis Pejaten / Mangga Dua / Lippo Plaza Jogja & Bali",
     tagline: "Studio format besar 16.8m dengan dua baris belakang kelas VIP Recliner yang lebih lega.",
+    seatStyle: "standard",
     screenWidthM: 16.8,
     screenHeightM: 7.1,
     screenBottomY: 1.4,
@@ -207,14 +287,26 @@ function deterministicOccupied(
 ): boolean {
   const rowCenter = rows * 0.56;
   const colCenter = (cols + 1) / 2;
-  const distNorm = Math.hypot((r - rowCenter) / 3.2, (c - colCenter) / 4.2);
+  const distNorm = Math.hypot((r - rowCenter) / Math.max(1.8, rows * 0.3), (c - colCenter) / Math.max(2, cols * 0.28));
   const hash = Math.abs(Math.sin((studioIndex + 1) * 37.3 + r * 19.7 + c * 43.1));
-  if (distNorm < 0.85) return hash > 0.62;
-  if (distNorm < 1.45) return hash > 0.78;
-  return hash > 0.91;
+  if (distNorm < 0.85) return hash > 0.64;
+  if (distNorm < 1.45) return hash > 0.8;
+  return hash > 0.92;
 }
 
-export function generateStudioSeats(studio: CinemaStudioSpec): {
+/**
+ * Compute eye height offset above the row floor based on viewer standing height (150-190cm).
+ * Default 170cm -> 1.12m seated eye height.
+ */
+export function eyeHeightFromStandingCm(standingCm: number): number {
+  const clamped = Math.max(150, Math.min(190, standingCm));
+  return Number((1.12 + (clamped - 170) * 0.0055).toFixed(3));
+}
+
+export function generateStudioSeats(
+  studio: CinemaStudioSpec,
+  viewerHeightCm = 170
+): {
   seats: ComputedSeat[];
   sweetSpotIds: Set<string>;
   bestSeatId: string;
@@ -222,7 +314,8 @@ export function generateStudioSeats(studio: CinemaStudioSpec): {
   const studioIndex = CINEMA_STUDIOS.findIndex((s) => s.id === studio.id);
   const seats: ComputedSeat[] = [];
   const screenCenterY = studio.screenBottomY + studio.screenHeightM / 2;
-  const aisleGapM = 0.95;
+  const aisleGapM = studio.seatStyle === "standard" ? 0.95 : 1.15;
+  const seatedEyeOffset = eyeHeightFromStandingCm(viewerHeightCm);
 
   const rawX: number[] = [];
   let cursor = 0;
@@ -240,7 +333,7 @@ export function generateStudioSeats(studio: CinemaStudioSpec): {
     const rowLabel = String.fromCharCode(65 + r);
     const z = studio.firstRowDistM + r * studio.rowPitchM;
     const y = r * studio.rowRiseM;
-    const eyeY = y + 1.12;
+    const eyeY = Number((y + seatedEyeOffset).toFixed(2));
     const isVip = studio.vipLastRows > 0 && r >= studio.rows - studio.vipLastRows;
 
     for (let c = 1; c <= studio.cols; c++) {
@@ -256,12 +349,12 @@ export function generateStudioSeats(studio: CinemaStudioSpec): {
       const angleRight = Math.atan2(rightEdge - x, z);
       const screenFovDeg = (Math.abs(angleRight - angleLeft) * 180) / Math.PI;
 
-      const idealFov = studio.screenCurveRadiusM > 0 ? 54 : 40;
+      const idealFov = studio.screenCurveRadiusM > 0 ? 54 : 42;
       const steepFovCutoff = studio.screenCurveRadiusM > 0 ? 78 : 62;
-      const fovPenalty = Math.abs(screenFovDeg - idealFov) * 1.2;
+      const fovPenalty = Math.abs(screenFovDeg - idealFov) * 1.15;
       const neckPenalty =
         neckTiltDeg > 15 ? (neckTiltDeg - 15) * 2.4 : Math.max(0, -neckTiltDeg - 4) * 1.2;
-      const sidePenalty = horizontalAngleDeg * 1.25;
+      const sidePenalty = horizontalAngleDeg * 1.2;
       const comfortScore = Math.max(
         18,
         Math.min(99, Math.round(100 - fovPenalty - neckPenalty - sidePenalty))
@@ -300,10 +393,47 @@ export function generateStudioSeats(studio: CinemaStudioSpec): {
   }
 
   const sortedByScore = [...seats].sort((a, b) => b.comfortScore - a.comfortScore);
-  const bestSeatId = sortedByScore[0]?.id ?? "F8";
+  const bestSeatId = sortedByScore[0]?.id ?? "C4";
   const sweetSpotIds = new Set(seats.filter((s) => s.zone === "sweet-spot").map((s) => s.id));
 
   return { seats, sweetSpotIds, bestSeatId };
+}
+
+/**
+ * Checks if selecting `selectedIds` leaves a single isolated orphan empty seat
+ * in the same row between occupied/selected seats (common Indonesian cinema booking rule).
+ */
+export function hasSingleSeatGap(
+  studio: CinemaStudioSpec,
+  seats: ComputedSeat[],
+  occupiedIds: Set<string>,
+  selectedIds: string[]
+): string | null {
+  if (selectedIds.length === 0) return null;
+  const taken = new Set<string>([...occupiedIds, ...selectedIds]);
+  const touchedRows = new Set(
+    selectedIds
+      .map((id) => seats.find((s) => s.id === id)?.rowIndex)
+      .filter((v): v is number => v !== undefined)
+  );
+
+  for (const r of touchedRows) {
+    const rowSeats = seats.filter((s) => s.rowIndex === r).sort((a, b) => a.colNumber - b.colNumber);
+    for (let i = 0; i < rowSeats.length; i++) {
+      const cur = rowSeats[i];
+      if (taken.has(cur.id)) continue;
+
+      const prev = rowSeats[i - 1];
+      const next = rowSeats[i + 1];
+      const leftBlocked = !prev || studio.aisleAfterCols.includes(prev.colNumber) || taken.has(prev.id);
+      const rightBlocked = !next || studio.aisleAfterCols.includes(cur.colNumber) || taken.has(next.id);
+
+      if (leftBlocked && rightBlocked) {
+        return cur.id;
+      }
+    }
+  }
+  return null;
 }
 
 export function getCenterSeatForRow(seats: ComputedSeat[], rowIndex: number): ComputedSeat {

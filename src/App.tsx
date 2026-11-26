@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { CINEMA_STUDIOS, SHOWTIMES, type StudioId } from "./data/studios";
 import { LandingPage } from "./pages/LandingPage";
-import { BookingPage } from "./pages/BookingPage";
+
+const BookingPage = lazy(() => import("./pages/BookingPage"));
 
 interface RouteState {
   page: "landing" | "booking";
@@ -73,13 +74,21 @@ export function App() {
 
   if (route.page === "booking") {
     return (
-      <BookingPage
-        key={`${route.studioId}-${route.showtime}-${route.seatId ?? ""}`}
-        initialStudioId={route.studioId}
-        initialShowtime={route.showtime}
-        initialSeatId={route.seatId}
-        onNavigateLanding={navigateToLanding}
-      />
+      <Suspense
+        fallback={
+          <div className="route-fallback" role="status">
+            Memuat halaman pesan tiket 3D...
+          </div>
+        }
+      >
+        <BookingPage
+          key={`${route.studioId}-${route.showtime}-${route.seatId ?? ""}`}
+          initialStudioId={route.studioId}
+          initialShowtime={route.showtime}
+          initialSeatId={route.seatId}
+          onNavigateLanding={navigateToLanding}
+        />
+      </Suspense>
     );
   }
 
