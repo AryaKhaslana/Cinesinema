@@ -8,6 +8,15 @@ export type StudioId =
 
 export type CityFilter = "Semua" | "Jakarta" | "Bandung" | "Surabaya" | "Lainnya";
 export type ScreenAspectMode = "scope" | "imax" | "flat";
+export type ProjectionSceneMode = "cinematic" | "subtitles" | "contrast" | "imax-grid";
+
+export interface MallBranch {
+  id: string;
+  mallName: string;
+  city: Exclude<CityFilter, "Semua">;
+  recommendedRows: string;
+  communityTip: string;
+}
 
 export interface CinemaStudioSpec {
   id: StudioId;
@@ -16,6 +25,7 @@ export interface CinemaStudioSpec {
   shortName: string;
   cities: Exclude<CityFilter, "Semua">[];
   sampleLocations: string;
+  branches: MallBranch[];
   tagline: string;
   seatStyle: "standard" | "recliner" | "bed";
   screenWidthM: number;
@@ -114,7 +124,30 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     studioName: "XXI Deluxe (Reguler)",
     shortName: "XXI DELUXE",
     cities: ["Jakarta", "Bandung", "Surabaya", "Lainnya"],
-    sampleLocations: "Ref: Tunjungan Plaza / Grand Indonesia / Ciwalk XXI",
+    sampleLocations: "Grand Indonesia · Tunjungan Plaza · Ciwalk XXI",
+    branches: [
+      {
+        id: "gi-xxi",
+        mallName: "Grand Indonesia XXI (Studio 1)",
+        city: "Jakarta",
+        recommendedRows: "Baris G - J (Kursi 6-11)",
+        communityTip: "Hindari baris A-C karena layar agak tinggi; baris H-J paling seimbang buat baca subtitel.",
+      },
+      {
+        id: "tp3-xxi",
+        mallName: "Tunjungan Plaza 3 XXI",
+        city: "Surabaya",
+        recommendedRows: "Baris G - I (Kursi 7-10)",
+        communityTip: "Lorong tengah memberi ruang pandang lega tanpa kepala persis di depan mata.",
+      },
+      {
+        id: "ciwalk-xxi",
+        mallName: "Cihampelas Walk XXI",
+        city: "Bandung",
+        recommendedRows: "Baris F - I (Kursi 6-11)",
+        communityTip: "Baris tengah atas punya balance audio surround paling rata di studio reguler.",
+      },
+    ],
     tagline: "Studio reguler klasik dengan layar datar 12.6m, lorong tengah tunggal, dan dinding akustik hangat.",
     seatStyle: "standard",
     screenWidthM: 12.6,
@@ -142,7 +175,30 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     studioName: "XXI IMAX",
     shortName: "XXI IMAX",
     cities: ["Jakarta", "Surabaya", "Lainnya"],
-    sampleLocations: "Ref: Gandaria City / Kelapa Gading / Pakuwon / DeliPark IMAX",
+    sampleLocations: "Gandaria City · Kelapa Gading · Pakuwon IMAX",
+    branches: [
+      {
+        id: "gancit-imax",
+        mallName: "Gandaria City IMAX",
+        city: "Jakarta",
+        recommendedRows: "Baris H - K (Kursi 8-13)",
+        communityTip: "Tribun curam 41cm per baris bikin kepala baris depan nyaris tidak pernah menghalangi layar.",
+      },
+      {
+        id: "mkg-imax",
+        mallName: "Kelapa Gading IMAX",
+        city: "Jakarta",
+        recommendedRows: "Baris I - K (Kursi 8-13)",
+        communityTip: "Untuk film rasio 1.90:1 penuh, baris J-K memberi efek menyeluruh tanpa harus menoleh.",
+      },
+      {
+        id: "pakuwon-imax",
+        mallName: "Pakuwon Mall IMAX",
+        city: "Surabaya",
+        recommendedRows: "Baris H - K (Kursi 7-14)",
+        communityTip: "Pilih tengah di antara dua lorong samping supaya kelengkungan layar terasa simetris.",
+      },
+    ],
     tagline: "Layar melengkung raksasa 20.4m dengan tribun curam 0.41m per baris agar pandangan tetap bebas.",
     seatStyle: "standard",
     screenWidthM: 20.4,
@@ -170,7 +226,30 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     studioName: "XXI The Premiere",
     shortName: "THE PREMIERE",
     cities: ["Jakarta", "Bandung", "Surabaya", "Lainnya"],
-    sampleLocations: "Ref: Plaza Senayan / Tunjungan Plaza 5 / TSM Bandung Premiere",
+    sampleLocations: "Plaza Senayan · Tunjungan Plaza 5 · TSM Bandung",
+    branches: [
+      {
+        id: "ps-premiere",
+        mallName: "Plaza Senayan The Premiere",
+        city: "Jakarta",
+        recommendedRows: "Baris C - E (Kursi 3-6)",
+        communityTip: "Saat kursi direbahkan penuh, baris D-E menjaga sudut mata sejajar pusat layar.",
+      },
+      {
+        id: "tp5-premiere",
+        mallName: "Tunjungan Plaza 5 The Premiere",
+        city: "Surabaya",
+        recommendedRows: "Baris C - E (Kursi 3-6)",
+        communityTip: "Blok tengah 4 kursi berpasangan punya sudut pandang paling lurus dan tenang.",
+      },
+      {
+        id: "tsm-premiere",
+        mallName: "Trans Studio Mall Premiere",
+        city: "Bandung",
+        recommendedRows: "Baris D - E (Kursi 3-6)",
+        communityTip: "Jarak antar baris 1.75m memberi akses keluar masuk bebas tanpa mengganggu sebelah.",
+      },
+    ],
     tagline: "Studio eksklusif 40 kursi recliner kulit lebar berpasangan dengan ruang kaki 1.75m dan jarak pandang tenang.",
     seatStyle: "recliner",
     screenWidthM: 10.8,
@@ -198,7 +277,23 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     studioName: "CGV Starium",
     shortName: "CGV STARIUM",
     cities: ["Jakarta", "Bandung"],
-    sampleLocations: "Ref: CGV Grand Indonesia / Paris Van Java",
+    sampleLocations: "CGV Grand Indonesia · CGV Paris Van Java",
+    branches: [
+      {
+        id: "cgv-gi-starium",
+        mallName: "CGV Grand Indonesia (Starium)",
+        city: "Jakarta",
+        recommendedRows: "Baris H - K (Kursi 7-12)",
+        communityTip: "Layar 19.2m sangat lebar; pilih baris atas tengah supaya ujung kiri-kanan tidak terpotong mata.",
+      },
+      {
+        id: "cgv-pvj-starium",
+        mallName: "CGV Paris Van Java (Starium)",
+        city: "Bandung",
+        recommendedRows: "Baris H - K (Kursi 7-12)",
+        communityTip: "Baris K Sweetbox cocok untuk berdua dengan jarak pandang santai dan privasi tinggi.",
+      },
+    ],
     tagline: "Layar ultra-lebar 19.2m dengan dua lorong akses dan deretan Sweetbox di baris paling belakang.",
     seatStyle: "standard",
     screenWidthM: 19.2,
@@ -226,7 +321,30 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     studioName: "CGV Velvet Class",
     shortName: "CGV VELVET",
     cities: ["Jakarta", "Bandung", "Surabaya"],
-    sampleLocations: "Ref: CGV Pacific Place / Central Park / Paskal 23",
+    sampleLocations: "CGV Pacific Place · Central Park · Paskal 23",
+    branches: [
+      {
+        id: "cgv-pp-velvet",
+        mallName: "CGV Pacific Place (Velvet)",
+        city: "Jakarta",
+        recommendedRows: "Baris D - F (Kursi 3-4)",
+        communityTip: "Posisi setengah berbaring paling enak di baris E-F agar dagu tidak menekuk ke dada.",
+      },
+      {
+        id: "cgv-cp-velvet",
+        mallName: "CGV Central Park (Velvet)",
+        city: "Jakarta",
+        recommendedRows: "Baris D - F (Kursi 3-4)",
+        communityTip: "Sofa pasangan tengah (kolom 3-4) punya sudut audio stereo paling presisi.",
+      },
+      {
+        id: "cgv-paskal-velvet",
+        mallName: "CGV 23 Paskal (Velvet)",
+        city: "Bandung",
+        recommendedRows: "Baris D - F (Kursi 3-4)",
+        communityTip: "Kemiringan tribun 36cm menjaga pandangan layar bebas walau sofa depan terisi penuh.",
+      },
+    ],
     tagline: "Studio sofa-bed santai 36 tempat duduk dengan kemiringan tribun ekstra nyaman dan ruang kaki luas.",
     seatStyle: "bed",
     screenWidthM: 11.4,
@@ -254,7 +372,30 @@ export const CINEMA_STUDIOS: CinemaStudioSpec[] = [
     studioName: "Cinepolis Macro XE",
     shortName: "MACRO XE",
     cities: ["Jakarta", "Lainnya"],
-    sampleLocations: "Ref: Cinepolis Pejaten / Mangga Dua / Lippo Plaza Jogja & Bali",
+    sampleLocations: "Pejaten Village · Lippo Plaza Jogja · Sidewalk Bali",
+    branches: [
+      {
+        id: "cp-pejaten-macro",
+        mallName: "Cinepolis Pejaten Village (Macro XE)",
+        city: "Jakarta",
+        recommendedRows: "Baris G - J (Kursi 6-11)",
+        communityTip: "Dua baris belakang VIP Recliner berada pas di sweet spot sudut pandang layar 16.8m.",
+      },
+      {
+        id: "cp-jogja-macro",
+        mallName: "Cinepolis Lippo Plaza Jogja",
+        city: "Lainnya",
+        recommendedRows: "Baris G - J (Kursi 6-11)",
+        communityTip: "Suara Dolby Atmos terasa paling menyelimuti di baris H-I dekat lorong tengah.",
+      },
+      {
+        id: "cp-bali-macro",
+        mallName: "Cinepolis Sidewalk Jimbaran Bali",
+        city: "Lainnya",
+        recommendedRows: "Baris H - J (Kursi 6-11)",
+        communityTip: "Layar lengkung halus R42m membuat kursi sisi kolom 5-6 masih nyaman ditonton.",
+      },
+    ],
     tagline: "Studio format besar 16.8m dengan dua baris belakang kelas VIP Recliner yang lebih lega.",
     seatStyle: "standard",
     screenWidthM: 16.8,
@@ -287,17 +428,16 @@ function deterministicOccupied(
 ): boolean {
   const rowCenter = rows * 0.56;
   const colCenter = (cols + 1) / 2;
-  const distNorm = Math.hypot((r - rowCenter) / Math.max(1.8, rows * 0.3), (c - colCenter) / Math.max(2, cols * 0.28));
+  const distNorm = Math.hypot(
+    (r - rowCenter) / Math.max(1.8, rows * 0.3),
+    (c - colCenter) / Math.max(2, cols * 0.28)
+  );
   const hash = Math.abs(Math.sin((studioIndex + 1) * 37.3 + r * 19.7 + c * 43.1));
   if (distNorm < 0.85) return hash > 0.64;
   if (distNorm < 1.45) return hash > 0.8;
   return hash > 0.92;
 }
 
-/**
- * Compute eye height offset above the row floor based on viewer standing height (150-190cm).
- * Default 170cm -> 1.12m seated eye height.
- */
 export function eyeHeightFromStandingCm(standingCm: number): number {
   const clamped = Math.max(150, Math.min(190, standingCm));
   return Number((1.12 + (clamped - 170) * 0.0055).toFixed(3));
@@ -399,10 +539,6 @@ export function generateStudioSeats(
   return { seats, sweetSpotIds, bestSeatId };
 }
 
-/**
- * Checks if selecting `selectedIds` leaves a single isolated orphan empty seat
- * in the same row between occupied/selected seats (common Indonesian cinema booking rule).
- */
 export function hasSingleSeatGap(
   studio: CinemaStudioSpec,
   seats: ComputedSeat[],
@@ -425,13 +561,34 @@ export function hasSingleSeatGap(
 
       const prev = rowSeats[i - 1];
       const next = rowSeats[i + 1];
-      const leftBlocked = !prev || studio.aisleAfterCols.includes(prev.colNumber) || taken.has(prev.id);
-      const rightBlocked = !next || studio.aisleAfterCols.includes(cur.colNumber) || taken.has(next.id);
+      const leftBlocked =
+        !prev || studio.aisleAfterCols.includes(prev.colNumber) || taken.has(prev.id);
+      const rightBlocked =
+        !next || studio.aisleAfterCols.includes(cur.colNumber) || taken.has(next.id);
 
       if (leftBlocked && rightBlocked) {
         return cur.id;
       }
     }
+  }
+  return null;
+}
+
+export function findAdjacentAvailableSeat(
+  seats: ComputedSeat[],
+  occupiedIds: Set<string>,
+  current: ComputedSeat,
+  dRow: number,
+  dCol: number
+): ComputedSeat | null {
+  // Walk up to 4 steps in the desired direction to skip occupied seats smoothly
+  for (let step = 1; step <= 4; step++) {
+    const targetRow = current.rowIndex + dRow * step;
+    const targetCol = current.colNumber + dCol * step;
+    const candidate = seats.find(
+      (s) => s.rowIndex === targetRow && s.colNumber === targetCol && !occupiedIds.has(s.id)
+    );
+    if (candidate) return candidate;
   }
   return null;
 }

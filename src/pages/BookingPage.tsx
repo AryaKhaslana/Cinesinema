@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CINEMA_STUDIOS,
   CITY_FILTERS,
@@ -6,8 +6,10 @@ import {
   SHOWTIMES,
   type CinemaStudioSpec,
   type CityFilter,
+  type ProjectionSceneMode,
   type ScreenAspectMode,
   type StudioId,
+  findAdjacentAvailableSeat,
   formatIdr,
   generateStudioSeats,
   hasSingleSeatGap,
@@ -16,6 +18,7 @@ import {
 import { type CameraViewMode, CinemaStage3D } from "../components/CinemaStage3D";
 import { SeatMap2D } from "../components/SeatMap2D";
 import { BookingModal } from "../components/BookingModal";
+import { playSpatialAudioTest, stopSpatialAudioTest } from "../utils/spatialAudio";
 
 interface BookingPageProps {
   initialStudioId: StudioId;
@@ -25,12 +28,34 @@ interface BookingPageProps {
 }
 
 const MAX_SEATS = 6;
+const STORAGE_KEY = "cinesinema_booked_v1";
 
 const ASPECT_OPTIONS: Array<{ id: ScreenAspectMode; label: string }> = [
-  { id: "scope", label: "2.39:1 Scope" },
-  { id: "imax", label: "1.90:1 IMAX" },
-  { id: "flat", label: "1.85:1 Flat" },
+  { id: "scope", label: "2.39:1" },
+  { id: "imax", label: "1.90:1" },
+  { id: "flat", label: "1.85:1" },
 ];
+
+const SCENE_OPTIONS: Array<{ id: ProjectionSceneMode; label: string }> = [
+  { id: "cinematic", label: "Sinematik" },
+  { id: "subtitles", label: "Subtitel 2 Baris" },
+  { id: "contrast", label: "Gelap" },
+  { id: "imax-grid", label: "Grid Optik" },
+];
+
+function loadSavedBookings(): Record<string, string[]> {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (parsed && typeof parsed === "object") {
+      return parsed as Record<string, string[]>;
+    }
+    return {};
+  } catch {
+    return {};
+  }
+}
 
 export function BookingPage({
   initialStudioId,
@@ -40,6 +65,7 @@ export function BookingPage({
 }: BookingPageProps) {
   const [cityFilter, setCityFilter] = useState<CityFilter>("Semua");
   const [studioId, setStudioId] = useState<StudioId>(initialStudioId);
+  const [branchByStudio, setBranchByStudio] = useState<Record<string, string>>({});
   const [filmId, setFilmId] = useState<string>(SAMPLE_FILMS[0].id);
   const [showtime, setShowtime] = useState<string>(initialShowtime);
   const [viewMode, setViewMode] = useState<CameraViewMode>("pov");
@@ -47,13 +73,30 @@ export function BookingPage({
   const [heatmapMode, setHeatmapMode] = useState(false);
   const [showFrontViewers, setShowFrontViewers] = useState(false);
   const [screenAspect, setScreenAspect] = useState<ScreenAspectMode>("scope");
+  const [screenScene, setScreenScene] = useState<ProjectionSceneMode>("cinematic");
   const [viewerHeightCm, setViewerHeightCm] = useState<number>(170);
   const [compareMode, setCompareMode] = useState(false);
+  const [splitCompareActive, setSplitCompareActive] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
 
-  const [userBookedByStudio, setUserBookedByStudio] = useState<Record<string, Set<string>>>({});
+  const [userBookedByStudio, setUserBookedByStudio] = useState<Record<string, string[]>>(() =>
+    loadSavedBookings()
+  );
   const [allEmptyByStudio, setAllEmptyByStudio] = useState<Record<string, boolean>>({});
+
+  // Persist user-booked seats into localStorage
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(userBookedByStudio));
+    } catch {
+      // Ignore storage quota errors in private mode
+    }
+  }, [userBookedByStudio]);
+
+  // Stop Web Audio sweep cleanly on unmount
+  useEffect(() => () => stopSpatialAudioTest(), []);
 
   const visibleStudios = useMemo(() => {
     if (cityFilter === "Semua") return CINEMA_STUDIOS;
@@ -64,6 +107,16 @@ export function BookingPage({
     () => CINEMA_STUDIOS.find((s) => s.id === studioId) ?? CINEMA_STUDIOS[0],
     [studioId]
   );
+
+  const activeBranch = useMemo(() => {
+    const savedBranchId = branchByStudio[studio.id];
+    const cityMatches =
+      cityFilter === "Semua"
+        ? studio.branches
+        : studio.branches.filter((b) => b.city === cityFilter);
+    const pool = cityMatches.length > 0 ? cityMatches : studio.branches;
+    return pool.find((b) => b.id === savedBranchId) ?? pool[0];
+  }, [branchByStudio, cityFilter, studio.branches, studio.id]);
 
   const activeFilm = useMemo(
     () => SAMPLE_FILMS.find((f) => f.id === filmId) ?? SAMPLE_FILMS[0],
@@ -98,7 +151,6 @@ export function BookingPage({
     );
   }, [occupiedIds, seats]);
 
-  // Multi-seat cart (up to 6 seats per studio) + active POV seat
   const [cartByStudio, setCartByStudio] = useState<Record<string, string[]>>(() =>
     initialSeatId ? { [initialStudioId]: [initialSeatId] } : {}
   );
@@ -143,18 +195,56 @@ export function BookingPage({
     [occupiedIds, seats, selectedSeatIds, studio]
   );
 
+  // Keyboard arrow seat navigation (ArrowUp/Down/Left/Right) while exploring POV
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (bookingOpen) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+
+      let dRow = 0;
+      let dCol = 0;
+      if (e.key === "ArrowUp") dRow = -1;
+      else if (e.key === "ArrowDown") dRow = 1;
+      else if (e.key === "ArrowLeft") dCol = -1;
+      else if (e.key === "ArrowRight") dCol = 1;
+      else return;
+
+      e.preventDefault();
+      const nextSeat = findAdjacentAvailableSeat(seats, occupiedIds, selectedSeat, dRow, dCol);
+      if (!nextSeat) return;
+
+      setCartByStudio((prev) => {
+        const cur = prev[studio.id] ?? [selectedSeat.id];
+        const updated =
+          cur.length <= 1
+            ? [nextSeat.id]
+            : cur.includes(nextSeat.id)
+              ? cur
+              : [...cur.slice(0, -1), nextSeat.id];
+        return { ...prev, [studio.id]: updated };
+      });
+      setPovByStudio((prev) => ({ ...prev, [studio.id]: nextSeat.id }));
+      setViewMode("pov");
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [bookingOpen, occupiedIds, seats, selectedSeat, studio.id]);
+
   const handleSeatClick = (seatId: string) => {
     if (occupiedIds.has(seatId)) return;
 
     if (compareMode) {
       setCompareByStudio((prev) => ({ ...prev, [studio.id]: seatId }));
       setCompareMode(false);
+      setSplitCompareActive(true);
+      setViewMode("pov");
       return;
     }
 
     const alreadyInCart = selectedSeatIds.includes(seatId);
     if (alreadyInCart) {
-      // If clicking an already-selected companion seat, switch POV to it; if clicking active POV with >1 seats, keep it focused
       setPovByStudio((prev) => ({ ...prev, [studio.id]: seatId }));
       setViewMode("pov");
       return;
@@ -200,11 +290,19 @@ export function BookingPage({
 
   const handleConfirmBooked = (bookedIds: string[]) => {
     setUserBookedByStudio((prev) => {
-      const next = new Set(prev[studio.id] ?? []);
-      bookedIds.forEach((id) => next.add(id));
-      return { ...prev, [studio.id]: next };
+      const existing = prev[studio.id] ?? [];
+      const merged = Array.from(new Set([...existing, ...bookedIds]));
+      return { ...prev, [studio.id]: merged };
     });
     setCartByStudio((prev) => ({ ...prev, [studio.id]: [] }));
+  };
+
+  const handleClearMyBookings = () => {
+    setUserBookedByStudio((prev) => {
+      const next = { ...prev };
+      delete next[studio.id];
+      return next;
+    });
   };
 
   const handleSharePovLink = async () => {
@@ -216,10 +314,24 @@ export function BookingPage({
       setShareCopied(true);
       window.setTimeout(() => setShareCopied(false), 2200);
     } catch {
-      window.history.replaceState({}, "", `/pesan?studio=${studio.id}&time=${showtime}&seat=${selectedSeat.id}`);
+      window.history.replaceState(
+        {},
+        "",
+        `/pesan?studio=${studio.id}&time=${showtime}&seat=${selectedSeat.id}`
+      );
       setShareCopied(true);
       window.setTimeout(() => setShareCopied(false), 2200);
     }
+  };
+
+  const handleToggleAudioTest = () => {
+    if (audioPlaying) {
+      stopSpatialAudioTest();
+      setAudioPlaying(false);
+      return;
+    }
+    const ok = playSpatialAudioTest(studio, selectedSeat, () => setAudioPlaying(false));
+    if (ok) setAudioPlaying(true);
   };
 
   const handleSelectFilm = (id: string) => {
@@ -229,6 +341,7 @@ export function BookingPage({
   };
 
   const availableCount = seats.length - occupiedIds.size;
+  const savedCountHere = (userBookedByStudio[studio.id] ?? []).length;
   const totalPrice = selectedSeatsList.reduce(
     (sum, s) => sum + (s.isVip ? studio.vipPriceIdr : studio.ticketPriceIdr),
     0
@@ -244,7 +357,7 @@ export function BookingPage({
           <div>
             <h1 className="booking-brand-title">CINESINEMA · PESAN TIKET</h1>
             <p className="booking-brand-sub">
-              Pilih sampai {MAX_SEATS} kursi, uji tinggi badan &amp; halangan kepala di 3D POV
+              Pilih sampai {MAX_SEATS} kursi · Gunakan tombol panah keyboard untuk geser POV 3D
             </p>
           </div>
         </div>
@@ -277,7 +390,12 @@ export function BookingPage({
                   key={st.id}
                   type="button"
                   className={`studio-tab ${active ? "active" : ""}`}
-                  onClick={() => setStudioId(st.id)}
+                  onClick={() => {
+                    stopSpatialAudioTest();
+                    setAudioPlaying(false);
+                    setSplitCompareActive(false);
+                    setStudioId(st.id);
+                  }}
                   aria-pressed={active}
                 >
                   {st.shortName}
@@ -293,15 +411,22 @@ export function BookingPage({
           <div className="stage-header">
             <div className="studio-meta">
               <h2>
-                {studio.studioName} · {activeFilm.title}
+                {activeBranch.mallName} · {activeFilm.title}
               </h2>
               <p>
-                {studio.sampleLocations} · {activeFilm.genre} ({activeFilm.durationMin} mnt,{" "}
-                {activeFilm.rating})
+                {studio.studioName} · Rekomendasi: <strong>{activeBranch.recommendedRows}</strong>
               </p>
             </div>
 
             <div className="stage-actions">
+              <button
+                type="button"
+                className={`btn ${audioPlaying ? "btn-audio-playing" : ""}`}
+                onClick={handleToggleAudioTest}
+              >
+                {audioPlaying ? "Hentikan Audio" : "Tes Audio 3D"}
+              </button>
+
               <button
                 type="button"
                 className={`btn ${heatmapMode ? "btn-active" : ""}`}
@@ -332,11 +457,33 @@ export function BookingPage({
             </div>
           </div>
 
-          {/* Real-time Eye Height & Aspect Ratio Calibration Bar */}
+          {/* Indonesian Mall Selector + Community Tip Strip */}
+          <div className="mall-tip-bar">
+            <div className="mall-select-wrap">
+              <label htmlFor="branch-select">Cabang Mall:</label>
+              <select
+                id="branch-select"
+                className="branch-select"
+                value={activeBranch.id}
+                onChange={(e) =>
+                  setBranchByStudio((prev) => ({ ...prev, [studio.id]: e.target.value }))
+                }
+              >
+                {studio.branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.mallName} ({b.city})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <p className="mall-tip-text">{activeBranch.communityTip}</p>
+          </div>
+
+          {/* Real-time Eye Height, Projection Scene & Aspect Ratio Calibration Bar */}
           <div className="calibration-bar">
             <div className="height-control">
               <label htmlFor="viewer-height-slider">
-                Tinggi Badan: <strong>{viewerHeightCm} cm</strong> (Mata {selectedSeat.eyeY} m)
+                Tinggi: <strong>{viewerHeightCm} cm</strong> (Mata {selectedSeat.eyeY} m)
               </label>
               <input
                 id="viewer-height-slider"
@@ -348,6 +495,19 @@ export function BookingPage({
                 onChange={(e) => setViewerHeightCm(Number(e.target.value))}
                 className="height-slider"
               />
+            </div>
+
+            <div className="scene-control" role="group" aria-label="Pilih Adegan Proyeksi">
+              {SCENE_OPTIONS.map((sc) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  className={`aspect-btn ${screenScene === sc.id ? "active" : ""}`}
+                  onClick={() => setScreenScene(sc.id)}
+                >
+                  {sc.label}
+                </button>
+              ))}
             </div>
 
             <div className="aspect-control" role="group" aria-label="Pilih Rasio Film">
@@ -363,12 +523,8 @@ export function BookingPage({
               ))}
             </div>
 
-            <button
-              type="button"
-              className="btn"
-              onClick={() => void handleSharePovLink()}
-            >
-              {shareCopied ? "Link POV Disalin" : `Bagikan POV (${selectedSeat.id})`}
+            <button type="button" className="btn" onClick={() => void handleSharePovLink()}>
+              {shareCopied ? "Link Disalin" : `Bagikan POV (${selectedSeat.id})`}
             </button>
           </div>
 
@@ -378,15 +534,18 @@ export function BookingPage({
             selectedSeat={selectedSeat}
             selectedSeatIds={selectedSeatIds}
             compareSeat={compareSeat}
+            splitCompareActive={splitCompareActive}
             occupiedIds={occupiedIds}
             viewMode={viewMode}
             houseLightsOn={houseLightsOn}
             heatmapMode={heatmapMode}
             showFrontViewers={showFrontViewers}
             screenAspect={screenAspect}
+            screenScene={screenScene}
             filmTitle={activeFilm.title}
             onSelectSeat={handleSeatClick}
             onViewModeChange={setViewMode}
+            onToggleSplitCompare={() => setSplitCompareActive((v) => !v)}
           />
 
           <div className="metrics-grid" aria-label="Metrik Ergonomi Kursi Terpilih">
@@ -489,7 +648,7 @@ export function BookingPage({
                 className={`btn ${compareMode ? "btn-active" : ""}`}
                 onClick={() => setCompareMode((v) => !v)}
               >
-                {compareMode ? "Klik kursi kedua di peta..." : "Bandingkan Kursi"}
+                {compareMode ? "Klik kursi kedua di peta..." : "Bandingkan 2 POV"}
               </button>
 
               <button
@@ -504,6 +663,12 @@ export function BookingPage({
               >
                 {allEmptyByStudio[studio.id] ? "Simulasi Terisi" : "Kosongkan Semua"}
               </button>
+
+              {savedCountHere > 0 && (
+                <button type="button" className="btn" onClick={handleClearMyBookings}>
+                  Reset Tiket Saya ({savedCountHere})
+                </button>
+              )}
             </div>
           </section>
 
@@ -511,9 +676,21 @@ export function BookingPage({
             <section className="panel-card" aria-label="Perbandingan Dua Kursi">
               <div className="panel-head">
                 <h2 className="panel-title">Banding POV &amp; Delta</h2>
-                <button type="button" className="btn" onClick={handleSwapCompareToActive}>
-                  Tukar POV ke {compareSeat.id}
-                </button>
+                <div style={{ display: "flex", gap: 6 }}>
+                  <button
+                    type="button"
+                    className={`btn ${splitCompareActive ? "btn-active" : ""}`}
+                    onClick={() => {
+                      setViewMode("pov");
+                      setSplitCompareActive((v) => !v);
+                    }}
+                  >
+                    {splitCompareActive ? "Tutup Split" : "Split 2 POV"}
+                  </button>
+                  <button type="button" className="btn" onClick={handleSwapCompareToActive}>
+                    Tukar ({compareSeat.id})
+                  </button>
+                </div>
               </div>
               <div className="compare-grid">
                 <div className="compare-col" style={{ borderLeftColor: "var(--seat-selected)" }}>
@@ -619,6 +796,7 @@ export function BookingPage({
       <BookingModal
         open={bookingOpen}
         studio={studio}
+        branchName={activeBranch.mallName}
         seats={selectedSeatsList}
         showtime={showtime}
         filmTitle={activeFilm.title}

@@ -1,20 +1,22 @@
 # Cinesinema
 
-**Cinesinema** adalah aplikasi web interaktif **3D Cinema Seat POV & Referensi Studio Bioskop Indonesia** berbasis React, TypeScript, dan Three.js. Pengunjung dapat meninjau geometri 6 format auditorium bioskop Indonesia (XXI Deluxe, XXI IMAX, XXI The Premiere, CGV Starium, CGV Velvet Class, dan Cinepolis Macro XE) dari sudut atas 3D, turun langsung ke tinggi mata kursi (`POV Kursi`), menyalakan heatmap kenyamanan 3D, menguji halangan kepala penonton depan, mengatur tinggi badan penonton, lalu memesan sampai 6 kursi sekaligus pada halaman tiket terpisah.
+**Cinesinema** adalah aplikasi web interaktif **3D Cinema Seat POV & Referensi Studio Bioskop Indonesia** berbasis React, TypeScript, dan Three.js. Pengunjung dapat meninjau geometri 6 format auditorium bioskop Indonesia (XXI Deluxe, XXI IMAX, XXI The Premiere, CGV Starium, CGV Velvet Class, dan Cinepolis Macro XE) beserta pilihan cabang mall nyata, turun langsung ke tinggi mata kursi (`POV Kursi`), membandingkan dua sudut pandang kursi secara visual lewat **Split 2-POV**, menguji **Audio Spasial 3D**, menyalakan heatmap kenyamanan, menguji halangan kepala penonton depan, hingga mengunduh kartu E-Ticket PNG.
 
 ## Fitur Utama
 
 ### 1. Halaman Pratinjau Editorial (`/`)
 - **Preloader Auditorium 3D ke Hero**: Model WebGL auditorium terbuka di tengah layar saat muat awal, lalu berpindah halus ke sisi kanan Hero dengan kamera potongan arsitektur sudut atas (`topdown`).
 - **Uji Kursi & Heatmap Langsung di Hero**: Klik kursi langsung di model 3D, aktifkan `Heatmap 3D`, uji `Penonton Depan`, atau ganti ke salah satu dari 6 format studio Indonesia.
-- **Referensi 6 Format Studio + Filter Kota**: Potongan samping arsitektur (side-elevation cross section) dengan filter kota (`Jakarta`, `Bandung`, `Surabaya`, `Lainnya`).
+- **Referensi 6 Format Studio + Cabang Mall & Filter Kota**: Potongan samping arsitektur (side-elevation cross section) dengan filter kota (`Jakarta`, `Bandung`, `Surabaya`, `Lainnya`) dan tips baris rekomendasi komunitas.
 - **Kalkulator Ergonomi Baris Real-Time**: Geser slider baris kursi untuk menghitung jarak ke layar (`meter`), sudut dongak leher (`°`), lebar pandang layar (`FOV °`), dan skor kenyamanan (`/100`).
 
 ### 2. Halaman Simulasi Pesan Tiket (`/pesan`)
-- **Stage 3D Bioskop Realistis**: Kursi 5-bagian (`InstancedMesh`) dengan variasi geometri standar, recliner lebar (`The Premiere`), dan sofa-bed (`Velvet Class`), tirai beludru proscenium dengan tekstur tenun prosedural, dinding akustik + lampu dinding hangat, papan `KELUAR` menyala, speaker surround & plafon Dolby Atmos, penanda huruf baris bercahaya (`A` sampai `K`) di lorong, ruang proyektor beserta berkas cahaya, dan layar proyeksi beranimasi.
-- **Heatmap 3D, Penonton Depan & Slider Tinggi Badan (`150cm-190cm`)**: Warnai seluruh kursi berdasarkan skor kenyamanan, tampilkan siluet penonton depan untuk mengecek halangan kepala, ubah tinggi badan untuk menyesuaikan ketinggian mata kamera secara real-time, serta ganti rasio film (`2.39:1 Scope`, `1.90:1 IMAX`, `1.85:1 Flat`).
-- **Multi-Seat (1 sampai 6 Kursi) + Deteksi Kursi Jomblo**: Pilih beberapa kursi sekaligus untuk rombongan, pindah POV antar kursi terpilih lewat chip keranjang, terima peringatan jika menyisakan 1 kursi kosong terisolasi, dan terbitkan satu QR E-Ticket gabungan.
-- **Bagikan Link POV Kursi**: Salin tautan langsung ke kursi tertentu (`/pesan?studio=...&time=...&seat=...`) untuk dibagikan sebelum membeli tiket.
+- **Dual-Camera Split 2-POV Slider**: Render dua sudut pandang 3D sekaligus dalam satu canvas WebGL (`setScissorTest`) dengan garis geser kiri-kanan untuk membandingkan dua kursi secara visual.
+- **Audio Spasial 3D (Web Audio API)**: Tes surround kiri, tengah, kanan, dan subwoofer LFE yang posisi stereo serta redamannya mengikuti koordinat fisik `(x, z)` kursi yang sedang diduduki.
+- **Switcher 4 Adegan Proyeksi & 3 Rasio Layar**: Uji keterbacaan `Subtitel 2 Baris`, `Adegan Gelap` (cek silau lampu tangga), `Grid Optik` (cek kelengkungan), dan `Sinematik`, dengan rasio `2.39:1`, `1.90:1`, atau `1.85:1`.
+- **Fullscreen Cinema Mode & Navigasi Panah Keyboard**: Tekan `Layar Penuh` untuk tampilan POV bioskop penuh, lalu gunakan tombol panah (`← ↑ ↓ →`) untuk berpindah kursi langsung di dalam 3D.
+- **Direktori Cabang Mall Indonesia**: Pilih cabang mall nyata per studio (misal Grand Indonesia XXI, Gandaria City IMAX, Plaza Senayan Premiere, CGV Pacific Place Velvet, Cinepolis Lippo Plaza Jogja) lengkap dengan catatan baris terbaik.
+- **Multi-Seat (1 sampai 6 Kursi), Persistensi Lokal & Unduh E-Ticket PNG**: Pilih kursi rombongan, cek peringatan kursi jomblo, simpan riwayat kursi terpesan di `localStorage`, bagikan link POV (`/pesan?studio=...&seat=...`), dan unduh kartu tiket QR berformat PNG.
 
 ## Referensi 6 Preset Studio
 
@@ -32,7 +34,7 @@
 ## Tech Stack & Optimasi
 
 - **Frontend**: React 19, TypeScript 5.8, Vite 6
-- **3D Engine**: Three.js (`InstancedMesh`, `CanvasTexture`, `Raycaster`, `ACESFilmicToneMapping`)
+- **3D & Audio**: Three.js (`InstancedMesh`, `setScissorTest`, `CanvasTexture`, `Raycaster`, `ACESFilmicToneMapping`) + Web Audio API (`StereoPannerNode`, `BiquadFilterNode`)
 - **Code Splitting**: Vendor chunk terpisah (`vendor-three`, `vendor-react`, `vendor-qrcode`) dan `React.lazy` untuk rute `/pesan`
 - **Deployment**: Vercel (`vercel.json` SPA rewrites untuk rute `/` dan `/pesan`)
 

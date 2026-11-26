@@ -455,7 +455,13 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
               <p className="showcase-fact-body">{showcaseStudio.tagline}</p>
             </div>
             <div className="showcase-fact-meta">
-              <p className="showcase-fact-line">{showcaseStudio.sampleLocations}</p>
+              <p className="showcase-fact-line">
+                {showcaseStudio.branches.map((b) => b.mallName).join(" · ")}
+              </p>
+              <p className="showcase-fact-tip">
+                Tips komunitas ({showcaseStudio.branches[0].recommendedRows}):{" "}
+                {showcaseStudio.branches[0].communityTip}
+              </p>
               <p className="showcase-fact-line">
                 Tarif referensi mulai {formatIdr(showcaseStudio.ticketPriceIdr)}
                 {showcaseStudio.vipPriceIdr > showcaseStudio.ticketPriceIdr

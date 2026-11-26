@@ -3,6 +3,7 @@ import * as THREE from "three";
 import {
   type CinemaStudioSpec,
   type ComputedSeat,
+  type ProjectionSceneMode,
   type ScreenAspectMode,
   zoneLabelId,
 } from "../data/studios";
@@ -15,17 +16,20 @@ interface CinemaStage3DProps {
   selectedSeat: ComputedSeat | null;
   selectedSeatIds?: string[];
   compareSeat: ComputedSeat | null;
+  splitCompareActive?: boolean;
   occupiedIds: Set<string>;
   viewMode: CameraViewMode;
   houseLightsOn: boolean;
   heatmapMode?: boolean;
   showFrontViewers?: boolean;
   screenAspect?: ScreenAspectMode;
+  screenScene?: ProjectionSceneMode;
   compactHud?: boolean;
   interactive?: boolean;
   filmTitle?: string;
   onSelectSeat: (seatId: string) => void;
   onViewModeChange: (mode: CameraViewMode) => void;
+  onToggleSplitCompare?: () => void;
   onSceneReady?: () => void;
 }
 
@@ -124,55 +128,187 @@ function drawProjectionFrame(
   tSec: number,
   studio: CinemaStudioSpec,
   aspect: ScreenAspectMode,
+  sceneMode: ProjectionSceneMode,
   filmTitle?: string
 ) {
   ctx.fillStyle = "#050508";
   ctx.fillRect(0, 0, width, height);
 
-  // Authentic letterboxing by aspect ratio mode
   const barH = aspect === "scope" ? 78 : aspect === "flat" ? 32 : 12;
   const innerY = barH;
   const innerH = height - barH * 2;
   const aspectLabel =
     aspect === "scope" ? "2.39:1 SCOPE" : aspect === "imax" ? "1.90:1 IMAX EXPANDED" : "1.85:1 FLAT";
+  const cx = width / 2;
+  const cy = innerY + innerH * 0.45;
 
-  // Moody widescreen twilight + warm anamorphic horizon sweep
-  const horizonGrad = ctx.createLinearGradient(0, innerY, width, innerY + innerH);
-  const pulse = 0.5 + 0.25 * Math.sin(tSec * 0.55);
-  horizonGrad.addColorStop(0, "#0b1324");
-  horizonGrad.addColorStop(Math.max(0.15, Math.min(0.85, pulse)), "#3f2414");
-  horizonGrad.addColorStop(0.72, "#22121a");
-  horizonGrad.addColorStop(1, "#090a10");
-  ctx.fillStyle = horizonGrad;
-  ctx.fillRect(18, innerY, width - 36, innerH);
+  if (sceneMode === "imax-grid") {
+    // Precision optical calibration grid to judge edge distortion and screen curvature
+    ctx.fillStyle = "#0e1017";
+    ctx.fillRect(18, innerY, width - 36, innerH);
 
-  // Moving anamorphic flare
-  const flareX = width * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(tSec * 0.42)));
-  const flareY = innerY + innerH * 0.44;
-  const flareGrad = ctx.createRadialGradient(flareX, flareY, 8, flareX, flareY, 260);
-  flareGrad.addColorStop(0, "rgba(244, 198, 108, 0.34)");
-  flareGrad.addColorStop(0.5, "rgba(217, 56, 41, 0.14)");
-  flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-  ctx.fillStyle = flareGrad;
-  ctx.fillRect(18, innerY, width - 36, innerH);
+    ctx.strokeStyle = "rgba(243, 241, 236, 0.22)";
+    ctx.lineWidth = 1.5;
+    const cols = 12;
+    const rows = 6;
+    for (let i = 0; i <= cols; i++) {
+      const gx = 18 + ((width - 36) / cols) * i;
+      ctx.beginPath();
+      ctx.moveTo(gx, innerY);
+      ctx.lineTo(gx, innerY + innerH);
+      ctx.stroke();
+    }
+    for (let j = 0; j <= rows; j++) {
+      const gy = innerY + (innerH / rows) * j;
+      ctx.beginPath();
+      ctx.moveTo(18, gy);
+      ctx.lineTo(width - 18, gy);
+      ctx.stroke();
+    }
 
-  // Horizon silhouette
-  ctx.fillStyle = "rgba(8, 8, 12, 0.74)";
-  ctx.beginPath();
-  ctx.moveTo(18, innerY + innerH);
-  ctx.lineTo(18, innerY + innerH * 0.78);
-  ctx.lineTo(width * 0.16, innerY + innerH * 0.69);
-  ctx.lineTo(width * 0.28, innerY + innerH * 0.76);
-  ctx.lineTo(width * 0.45, innerY + innerH * 0.64);
-  ctx.lineTo(width * 0.64, innerY + innerH * 0.74);
-  ctx.lineTo(width * 0.82, innerY + innerH * 0.65);
-  ctx.lineTo(width - 18, innerY + innerH * 0.75);
-  ctx.lineTo(width - 18, innerY + innerH);
-  ctx.closePath();
-  ctx.fill();
+    // Optical center circles
+    ctx.strokeStyle = "#e5a93c";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, innerY + innerH / 2, Math.min(innerH * 0.36, 130), 0, Math.PI * 2);
+    ctx.stroke();
 
-  ctx.fillStyle = "rgba(229, 169, 60, 0.24)";
-  ctx.fillRect(18, flareY - 1.5, width - 36, 3);
+    ctx.fillStyle = "#f3f1ec";
+    ctx.font = "900 36px 'Red Hat Display', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(`KALIBRASI OPTIK ${studio.shortName}`, cx, innerY + innerH / 2 - 14);
+    ctx.fillStyle = "#e5a93c";
+    ctx.font = "700 18px 'Red Hat Text', sans-serif";
+    ctx.fillText(
+      `${aspectLabel}  |  ${studio.screenWidthM.toFixed(1)}M x ${studio.screenHeightM.toFixed(1)}M  |  ${
+        studio.screenCurveRadiusM > 0 ? `LENGKUNG R${studio.screenCurveRadiusM}M` : "DATAR"
+      }`,
+      cx,
+      innerY + innerH / 2 + 22
+    );
+  } else if (sceneMode === "subtitles") {
+    // Cool moonlit night scene focused on testing 2-line Indonesian subtitle readability
+    const nightGrad = ctx.createLinearGradient(0, innerY, width, innerY + innerH);
+    nightGrad.addColorStop(0, "#0b1528");
+    nightGrad.addColorStop(0.55, "#15243d");
+    nightGrad.addColorStop(1, "#080d17");
+    ctx.fillStyle = nightGrad;
+    ctx.fillRect(18, innerY, width - 36, innerH);
+
+    // Subtle moving street-lamp bokeh circles
+    for (let k = 0; k < 5; k++) {
+      const bx = width * (0.15 + k * 0.17) + Math.sin(tSec * 0.5 + k) * 18;
+      const by = innerY + innerH * (0.28 + (k % 2) * 0.16);
+      const rg = ctx.createRadialGradient(bx, by, 4, bx, by, 72);
+      rg.addColorStop(0, k % 2 === 0 ? "rgba(130, 185, 255, 0.32)" : "rgba(229, 169, 60, 0.28)");
+      rg.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = rg;
+      ctx.fillRect(bx - 72, by - 72, 144, 144);
+    }
+
+    // Silhouette dialogue actors left & right
+    ctx.fillStyle = "rgba(7, 10, 16, 0.85)";
+    ctx.beginPath();
+    ctx.arc(width * 0.3, innerY + innerH * 0.48, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(width * 0.22, innerY + innerH * 0.56, width * 0.16, innerH * 0.44);
+
+    ctx.beginPath();
+    ctx.arc(width * 0.72, innerY + innerH * 0.45, 38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(width * 0.64, innerY + innerH * 0.54, width * 0.16, innerH * 0.46);
+
+    ctx.fillStyle = "rgba(243, 241, 236, 0.65)";
+    ctx.font = "700 16px 'Red Hat Text', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`TES BACA SUBTITEL 2 BARIS  |  ${aspectLabel}`, cx, innerY + 34);
+
+    // Realistic 2-line Indonesian cinema subtitle test block
+    ctx.fillStyle = "rgba(5, 7, 12, 0.82)";
+    ctx.fillRect(cx - 330, innerY + innerH - 86, 660, 68);
+    ctx.fillStyle = "#f9f6ee";
+    ctx.font = "700 22px 'Red Hat Text', sans-serif";
+    ctx.fillText("Kita tidak bisa kembali sebelum fajar tiba.", cx, innerY + innerH - 60);
+    ctx.fillText("Semua jalur keluar kota sudah ditutup sejak malam.", cx, innerY + innerH - 32);
+  } else if (sceneMode === "contrast") {
+    // High-contrast dark thriller lighting to test exit-sign & aisle LED glare
+    ctx.fillStyle = "#060508";
+    ctx.fillRect(18, innerY, width - 36, innerH);
+
+    const beamX = width * (0.28 + 0.44 * (0.5 + 0.5 * Math.sin(tSec * 0.65)));
+    const spot = ctx.createRadialGradient(beamX, cy, 12, beamX, cy, 240);
+    spot.addColorStop(0, "rgba(255, 244, 224, 0.44)");
+    spot.addColorStop(0.45, "rgba(217, 56, 41, 0.24)");
+    spot.addColorStop(1, "rgba(6, 5, 8, 0)");
+    ctx.fillStyle = spot;
+    ctx.fillRect(18, innerY, width - 36, innerH);
+
+    ctx.fillStyle = "#f3f1ec";
+    ctx.font = "900 40px 'Red Hat Display', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ADEGAN KONTRAS GELAP", cx, cy - 12);
+    ctx.fillStyle = "#e5a93c";
+    ctx.font = "700 18px 'Red Hat Text', sans-serif";
+    ctx.fillText(`CEK SILAU LAMPU TANGGA & PAPAN KELUAR  |  ${aspectLabel}`, cx, cy + 26);
+  } else {
+    // Default Cinematic Widescreen Horizon
+    const horizonGrad = ctx.createLinearGradient(0, innerY, width, innerY + innerH);
+    const pulse = 0.5 + 0.25 * Math.sin(tSec * 0.55);
+    horizonGrad.addColorStop(0, "#0b1324");
+    horizonGrad.addColorStop(Math.max(0.15, Math.min(0.85, pulse)), "#3f2414");
+    horizonGrad.addColorStop(0.72, "#22121a");
+    horizonGrad.addColorStop(1, "#090a10");
+    ctx.fillStyle = horizonGrad;
+    ctx.fillRect(18, innerY, width - 36, innerH);
+
+    const flareX = width * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(tSec * 0.42)));
+    const flareY = innerY + innerH * 0.44;
+    const flareGrad = ctx.createRadialGradient(flareX, flareY, 8, flareX, flareY, 260);
+    flareGrad.addColorStop(0, "rgba(244, 198, 108, 0.34)");
+    flareGrad.addColorStop(0.5, "rgba(217, 56, 41, 0.14)");
+    flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = flareGrad;
+    ctx.fillRect(18, innerY, width - 36, innerH);
+
+    ctx.fillStyle = "rgba(8, 8, 12, 0.74)";
+    ctx.beginPath();
+    ctx.moveTo(18, innerY + innerH);
+    ctx.lineTo(18, innerY + innerH * 0.78);
+    ctx.lineTo(width * 0.16, innerY + innerH * 0.69);
+    ctx.lineTo(width * 0.28, innerY + innerH * 0.76);
+    ctx.lineTo(width * 0.45, innerY + innerH * 0.64);
+    ctx.lineTo(width * 0.64, innerY + innerH * 0.74);
+    ctx.lineTo(width * 0.82, innerY + innerH * 0.65);
+    ctx.lineTo(width - 18, innerY + innerH * 0.75);
+    ctx.lineTo(width - 18, innerY + innerH);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(229, 169, 60, 0.24)";
+    ctx.fillRect(18, flareY - 1.5, width - 36, 3);
+
+    ctx.fillStyle = "#f3f1ec";
+    ctx.font = "900 42px 'Red Hat Display', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(filmTitle ? filmTitle.toUpperCase() : studio.shortName, cx, cy - 16);
+
+    ctx.fillStyle = "#e5a93c";
+    ctx.font = "700 19px 'Red Hat Text', sans-serif";
+    ctx.fillText(
+      `${studio.studioName.toUpperCase()}  |  ${aspectLabel}  |  ${studio.screenWidthM.toFixed(1)}M x ${studio.screenHeightM.toFixed(1)}M`,
+      cx,
+      cy + 24
+    );
+
+    ctx.fillStyle = "rgba(8, 8, 12, 0.78)";
+    ctx.fillRect(cx - 280, innerY + innerH - 50, 560, 32);
+    ctx.fillStyle = "#f3f1ec";
+    ctx.font = "600 17px 'Red Hat Text', sans-serif";
+    ctx.fillText("Tes baca subtitel & cek halangan kepala penonton baris depan.", cx, innerY + innerH - 33);
+  }
 
   // Corner framing brackets
   ctx.strokeStyle = "rgba(243, 241, 236, 0.28)";
@@ -194,30 +330,6 @@ function drawProjectionFrame(
   ctx.lineTo(width - pad, innerY + innerH - pad - brk);
   ctx.stroke();
 
-  const cx = width / 2;
-  const cy = innerY + innerH * 0.45;
-
-  ctx.fillStyle = "#f3f1ec";
-  ctx.font = "900 42px 'Red Hat Display', sans-serif";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(filmTitle ? filmTitle.toUpperCase() : studio.shortName, cx, cy - 16);
-
-  ctx.fillStyle = "#e5a93c";
-  ctx.font = "700 19px 'Red Hat Text', sans-serif";
-  ctx.fillText(
-    `${studio.studioName.toUpperCase()}  |  ${aspectLabel}  |  ${studio.screenWidthM.toFixed(1)}M x ${studio.screenHeightM.toFixed(1)}M`,
-    cx,
-    cy + 24
-  );
-
-  // Subtitle legibility test strip near bottom edge of active film frame
-  ctx.fillStyle = "rgba(8, 8, 12, 0.78)";
-  ctx.fillRect(cx - 280, innerY + innerH - 50, 560, 32);
-  ctx.fillStyle = "#f3f1ec";
-  ctx.font = "600 17px 'Red Hat Text', sans-serif";
-  ctx.fillText("Tes baca subtitel & cek halangan kepala penonton baris depan.", cx, innerY + innerH - 33);
-
   const prog = ((tSec * 0.08) % 1) * (width - 96);
   ctx.fillStyle = "rgba(229, 169, 60, 0.75)";
   ctx.fillRect(48, Math.max(4, barH - 6), prog, 3);
@@ -229,41 +341,52 @@ export function CinemaStage3D({
   selectedSeat,
   selectedSeatIds,
   compareSeat,
+  splitCompareActive = false,
   occupiedIds,
   viewMode,
   houseLightsOn,
   heatmapMode = false,
   showFrontViewers = false,
   screenAspect = "scope",
+  screenScene = "cinematic",
   compactHud = false,
   interactive = true,
   filmTitle,
   onSelectSeat,
   onViewModeChange,
+  onToggleSplitCompare,
   onSceneReady,
 }: CinemaStage3DProps) {
+  const frameRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [sceneReady, setSceneReady] = useState(false);
   const [hoveredSeat, setHoveredSeat] = useState<ComputedSeat | null>(null);
   const [lookOffset, setLookOffset] = useState({ yaw: 0, pitch: 0 });
+  const [cinemaFullscreen, setCinemaFullscreen] = useState(false);
+  const [splitRatio, setSplitRatio] = useState(0.5);
 
   const seatsRef = useRef(seats);
   const selectedIdRef = useRef<string | null>(selectedSeat?.id ?? null);
   const selectedIdsSetRef = useRef<Set<string>>(new Set(selectedSeatIds ?? []));
   const compareIdRef = useRef<string | null>(compareSeat?.id ?? null);
+  const splitActiveRef = useRef(Boolean(splitCompareActive && compareSeat));
+  const splitRatioRef = useRef(splitRatio);
   const occupiedRef = useRef(occupiedIds);
   const viewModeRef = useRef(viewMode);
   const houseLightsRef = useRef(houseLightsOn);
   const heatmapRef = useRef(heatmapMode);
   const frontViewersRef = useRef(showFrontViewers);
   const screenAspectRef = useRef(screenAspect);
+  const screenSceneRef = useRef(screenScene);
   const studioRef = useRef(studio);
   const filmTitleRef = useRef(filmTitle);
   const interactiveRef = useRef(interactive);
   const onSelectRef = useRef(onSelectSeat);
   const onSceneReadyRef = useRef(onSceneReady);
   const hoveredIdRef = useRef<string | null>(null);
+
+  const isSplitRunning = Boolean(splitCompareActive && compareSeat && viewMode === "pov");
 
   seatsRef.current = seats;
   selectedIdRef.current = selectedSeat?.id ?? null;
@@ -275,12 +398,15 @@ export function CinemaStage3D({
         : []
   );
   compareIdRef.current = compareSeat?.id ?? null;
+  splitActiveRef.current = isSplitRunning;
+  splitRatioRef.current = splitRatio;
   occupiedRef.current = occupiedIds;
   viewModeRef.current = viewMode;
   houseLightsRef.current = houseLightsOn;
   heatmapRef.current = heatmapMode;
   frontViewersRef.current = showFrontViewers;
   screenAspectRef.current = screenAspect;
+  screenSceneRef.current = screenScene;
   studioRef.current = studio;
   filmTitleRef.current = filmTitle;
   interactiveRef.current = interactive;
@@ -298,7 +424,41 @@ export function CinemaStage3D({
     setLookOffset({ yaw: 0, pitch: 0 });
   }, [selectedSeat?.id, studio.id]);
 
-  // Rebuild WebGL scene ONLY when studio.id changes (live eyeY/heatmap/viewers update inside RAF!)
+  // Esc key or browser fullscreenchange sync for Fullscreen Cinema Mode
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setCinemaFullscreen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && cinemaFullscreen) {
+        setCinemaFullscreen(false);
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => undefined);
+        }
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [cinemaFullscreen]);
+
+  const handleToggleFullscreen = () => {
+    const next = !cinemaFullscreen;
+    setCinemaFullscreen(next);
+    if (next && frameRef.current?.requestFullscreen) {
+      frameRef.current.requestFullscreen().catch(() => {
+        // CSS fixed fullscreen fallback stays active even if native Fullscreen API is blocked
+      });
+    } else if (!next && document.fullscreenElement) {
+      document.exitFullscreen().catch(() => undefined);
+    }
+  };
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -332,6 +492,7 @@ export function CinemaStage3D({
     scene.fog = new THREE.FogExp2("#070609", 0.014);
 
     const camera = new THREE.PerspectiveCamera(58, initW / initH, 0.1, 140);
+    const compareCamera = new THREE.PerspectiveCamera(58, initW / initH, 0.1, 140);
 
     const disposables: Array<{ dispose: () => void }> = [];
     const track = <T extends { dispose: () => void }>(item: T): T => {
@@ -349,7 +510,6 @@ export function CinemaStage3D({
     const roomDepth = currentStudio.firstRowDistM + currentStudio.rows * currentStudio.rowPitchM + 4.0;
     const roomHeight = Math.max(10.5, currentStudio.screenBottomY + currentStudio.screenHeightM + 2.6);
 
-    // Lighting
     const ambientLight = new THREE.AmbientLight("#cfc8dc", 0.44);
     scene.add(ambientLight);
 
@@ -376,7 +536,6 @@ export function CinemaStage3D({
     topCutawayLight.position.set(5, 22, 14);
     scene.add(topCutawayLight);
 
-    // Screen canvas texture
     const screenCanvas = document.createElement("canvas");
     screenCanvas.width = 1024;
     screenCanvas.height = 512;
@@ -410,7 +569,6 @@ export function CinemaStage3D({
     );
     scene.add(frameMesh);
 
-    // Proscenium apron & warm footlight strip
     const apronGeom = track(new THREE.BoxGeometry(roomWidth - 0.5, 0.55, 2.2));
     const apronMat = track(new THREE.MeshStandardMaterial({ color: "#141118", roughness: 0.86 }));
     const apronMesh = new THREE.Mesh(apronGeom, apronMat);
@@ -423,10 +581,8 @@ export function CinemaStage3D({
     footlightMesh.position.set(0, 0.56, 2.22);
     scene.add(footlightMesh);
 
-    // Procedural woven velvet bump texture
     const velvetBump = track(createVelvetBumpTexture());
 
-    // Pleated velvet proscenium curtains
     const curtainMat = track(
       new THREE.MeshStandardMaterial({
         color: currentStudio.curtainHex,
@@ -449,7 +605,6 @@ export function CinemaStage3D({
       }
     }
 
-    // Room enclosure
     const floorGeom = track(new THREE.PlaneGeometry(roomWidth, roomDepth));
     const floorMat = track(new THREE.MeshStandardMaterial({ color: "#120f16", roughness: 0.94 }));
     const floorMesh = new THREE.Mesh(floorGeom, floorMat);
@@ -476,7 +631,6 @@ export function CinemaStage3D({
     frontWall.position.set(0, roomHeight / 2, -0.2);
     scene.add(frontWall);
 
-    // Acoustic side baffles + warm sconces + wall-mounted Dolby Atmos surround speakers
     const baffleGeom = track(new THREE.BoxGeometry(0.18, roomHeight * 0.72, 0.95));
     const baffleMat = track(new THREE.MeshStandardMaterial({ color: "#211c28", roughness: 0.88 }));
     const sconceFixtureGeom = track(new THREE.BoxGeometry(0.12, 1.55, 0.14));
@@ -489,7 +643,9 @@ export function CinemaStage3D({
       })
     );
     const speakerGeom = track(new THREE.BoxGeometry(0.32, 0.56, 0.38));
-    const speakerMat = track(new THREE.MeshStandardMaterial({ color: "#0d0c11", roughness: 0.65, metalness: 0.25 }));
+    const speakerMat = track(
+      new THREE.MeshStandardMaterial({ color: "#0d0c11", roughness: 0.65, metalness: 0.25 })
+    );
 
     const wallSegments = 6;
     for (let i = 0; i < wallSegments; i++) {
@@ -503,7 +659,6 @@ export function CinemaStage3D({
         sconce.position.set(side * (roomWidth / 2 - 0.33), 2.5 + i * 0.34, zPos + 0.72);
         scene.add(sconce);
 
-        // Angled surround speaker pods mounted above sconces
         if (i >= 1) {
           const spk = new THREE.Mesh(speakerGeom, speakerMat);
           spk.position.set(side * (roomWidth / 2 - 0.36), 4.8 + i * 0.28, zPos);
@@ -513,7 +668,6 @@ export function CinemaStage3D({
       }
     }
 
-    // Glowing green KELUAR exit signs
     const exitTex = track(createExitSignTexture());
     const exitGeom = track(new THREE.BoxGeometry(0.08, 0.36, 0.92));
     const exitMat = track(new THREE.MeshBasicMaterial({ map: exitTex }));
@@ -523,7 +677,6 @@ export function CinemaStage3D({
       scene.add(sign);
     }
 
-    // Rear projection booth + volumetric light cone
     const boothY = Math.max(roomHeight - 2.1, currentStudio.rows * currentStudio.rowRiseM + 2.8);
     const boothFrameGeom = track(new THREE.BoxGeometry(2.6, 0.95, 0.16));
     const boothFrameMat = track(new THREE.MeshStandardMaterial({ color: "#0b0a0f", roughness: 0.5 }));
@@ -542,7 +695,9 @@ export function CinemaStage3D({
     const beamStart = new THREE.Vector3(0, boothY, roomDepth - 0.55);
     const beamEnd = new THREE.Vector3(0, screenMidY, 0.5);
     const beamLen = beamStart.distanceTo(beamEnd);
-    const beamGeom = track(new THREE.ConeGeometry(currentStudio.screenWidthM * 0.36, beamLen, 20, 1, true));
+    const beamGeom = track(
+      new THREE.ConeGeometry(currentStudio.screenWidthM * 0.36, beamLen, 20, 1, true)
+    );
     const beamMat = track(
       new THREE.MeshBasicMaterial({
         color: "#f5d79b",
@@ -560,7 +715,6 @@ export function CinemaStage3D({
     beamMesh.rotateX(-Math.PI / 2);
     scene.add(beamMesh);
 
-    // Acoustic ceiling + overhead Dolby Atmos ceiling speaker pods
     const ceilingGroup = new THREE.Group();
     const ceilingSlabGeom = track(new THREE.BoxGeometry(roomWidth, 0.25, roomDepth));
     const ceilingSlabMat = track(new THREE.MeshStandardMaterial({ color: "#0c0a10", roughness: 0.95 }));
@@ -584,7 +738,6 @@ export function CinemaStage3D({
     }
     scene.add(ceilingGroup);
 
-    // Risers + burgundy aisle runner carpets + LED step strips + glowing Row Letter Markers (A..K)
     const riserMat = track(new THREE.MeshStandardMaterial({ color: "#1a1622", roughness: 0.9 }));
     const carpetMat = track(new THREE.MeshStandardMaterial({ color: "#3d121c", roughness: 0.95 }));
     const stepLedMat = track(new THREE.MeshBasicMaterial({ color: "#e5a93c" }));
@@ -629,7 +782,9 @@ export function CinemaStage3D({
       const rowMarkerMat = track(new THREE.MeshBasicMaterial({ map: rowTex }));
 
       for (const ax of finalAisleXs) {
-        const carpetGeom = track(new THREE.BoxGeometry(aisleGapM - 0.04, 0.02, currentStudio.rowPitchM + 0.02));
+        const carpetGeom = track(
+          new THREE.BoxGeometry(aisleGapM - 0.04, 0.02, currentStudio.rowPitchM + 0.02)
+        );
         const carpet = new THREE.Mesh(carpetGeom, carpetMat);
         carpet.position.set(ax, y + 0.012, z);
         scene.add(carpet);
@@ -638,7 +793,6 @@ export function CinemaStage3D({
         aLed.position.set(ax, y + 0.028, z - currentStudio.rowPitchM * 0.46);
         scene.add(aLed);
 
-        // Glowing brass row letter plaque flat on aisle step edge
         const plaque = new THREE.Mesh(markerPlateGeom, rowMarkerMat);
         plaque.rotation.x = -Math.PI / 2;
         plaque.position.set(ax, y + 0.032, z - currentStudio.rowPitchM * 0.24);
@@ -646,7 +800,6 @@ export function CinemaStage3D({
       }
     }
 
-    // Contoured plush seats tailored to studio seatStyle (standard / recliner / velvet bed)
     const seatCount = initialSeats.length;
     const isRecliner = currentStudio.seatStyle === "recliner";
     const isBed = currentStudio.seatStyle === "bed";
@@ -729,7 +882,6 @@ export function CinemaStage3D({
       scene.add(inst);
     });
 
-    // Front-viewer head & shoulder silhouettes (175cm seated viewer -> head top at y + 1.28m)
     const viewerMat = track(
       new THREE.MeshStandardMaterial({ color: "#121017", roughness: 0.85, metalness: 0.04 })
     );
@@ -751,15 +903,23 @@ export function CinemaStage3D({
       const allSeats = seatsRef.current;
       const occ = occupiedRef.current;
       const selSeat = allSeats.find((s) => s.id === selectedIdRef.current);
+      const cmpSeat = allSeats.find((s) => s.id === compareIdRef.current);
 
       for (let i = 0; i < allSeats.length; i++) {
         const s = allSeats[i];
-        // Show silhouette on occupied seats + directly in front of the active POV seat (within 1 col)
-        const isDirectlyInFront =
+        const inFrontOfSelected =
           selSeat !== undefined &&
           s.rowIndex === selSeat.rowIndex - 1 &&
           Math.abs(s.colNumber - selSeat.colNumber) <= 1;
-        const shouldRender = (occ.has(s.id) || isDirectlyInFront) && !selectedIdsSetRef.current.has(s.id);
+        const inFrontOfCompare =
+          splitActiveRef.current &&
+          cmpSeat !== undefined &&
+          s.rowIndex === cmpSeat.rowIndex - 1 &&
+          Math.abs(s.colNumber - cmpSeat.colNumber) <= 1;
+        const shouldRender =
+          (occ.has(s.id) || inFrontOfSelected || inFrontOfCompare) &&
+          !selectedIdsSetRef.current.has(s.id) &&
+          s.id !== compareIdRef.current;
 
         if (shouldRender) {
           dummy.position.set(s.x, s.y + 1.18, s.z + 0.04);
@@ -784,7 +944,6 @@ export function CinemaStage3D({
       torsoInst.instanceMatrix.needsUpdate = true;
     }
 
-    // Seat color palettes (standard cinema vs ergonomic heatmap mode)
     const baseUpholstery = new THREE.Color(currentStudio.seatUpholsteryHex);
     const colorVip = new THREE.Color("#6b4c1e");
     const colorSweet = baseUpholstery.clone().lerp(new THREE.Color("#e5a93c"), 0.34);
@@ -863,7 +1022,6 @@ export function CinemaStage3D({
       if (headrestInst.instanceColor) headrestInst.instanceColor.needsUpdate = true;
     }
 
-    // Immediate initial camera position
     const focusZ = currentStudio.firstRowDistM + currentStudio.rows * currentStudio.rowPitchM * 0.45;
     if (viewModeRef.current === "intro") {
       camera.position.set(-7.5, 9.5, roomDepth * 0.78);
@@ -884,7 +1042,6 @@ export function CinemaStage3D({
       camera.lookAt(0, 3.2, 4.5);
     }
 
-    // Pointer controls & raycasting
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let dragging = false;
@@ -951,18 +1108,24 @@ export function CinemaStage3D({
         return;
       }
 
+      if (splitActiveRef.current) {
+        renderer.domElement.style.cursor = "grab";
+        return;
+      }
+
       const hitIdx = getHoveredInstance(e.clientX, e.clientY);
       const seat = hitIdx !== null ? seatsRef.current[hitIdx] ?? null : null;
       hoveredIdRef.current = seat?.id ?? null;
       setHoveredSeat(seat);
-      renderer.domElement.style.cursor = seat && !occupiedRef.current.has(seat.id) ? "pointer" : "grab";
+      renderer.domElement.style.cursor =
+        seat && !occupiedRef.current.has(seat.id) ? "pointer" : "grab";
     };
 
     const onPointerUp = (e: PointerEvent) => {
       if (!interactiveRef.current) return;
       const wasClick = dragging && movedPx < 6;
       dragging = false;
-      if (!wasClick) return;
+      if (!wasClick || splitActiveRef.current) return;
 
       const hitIdx = getHoveredInstance(e.clientX, e.clientY);
       if (hitIdx !== null) {
@@ -988,15 +1151,26 @@ export function CinemaStage3D({
     window.addEventListener("pointerup", onPointerUp);
     dom.addEventListener("wheel", onWheel, { passive: false });
 
+    let viewW = initW;
+    let viewH = initH;
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return;
-      const w = Math.max(1, container.clientWidth);
-      const h = Math.max(1, container.clientHeight);
-      camera.aspect = w / h;
+      viewW = Math.max(1, container.clientWidth);
+      viewH = Math.max(1, container.clientHeight);
+      camera.aspect = viewW / viewH;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      compareCamera.aspect = viewW / viewH;
+      compareCamera.updateProjectionMatrix();
+      renderer.setSize(viewW, viewH);
     });
     resizeObserver.observe(container);
+
+    const bounceColors: Record<ProjectionSceneMode, THREE.Color> = {
+      cinematic: new THREE.Color("#f2be6b"),
+      subtitles: new THREE.Color("#7ca8eb"),
+      contrast: new THREE.Color("#e66858"),
+      "imax-grid": new THREE.Color("#e8e4dc"),
+    };
 
     let rafId = 0;
     const startMs = performance.now();
@@ -1016,6 +1190,7 @@ export function CinemaStage3D({
           tSec,
           studioRef.current,
           screenAspectRef.current,
+          screenSceneRef.current,
           filmTitleRef.current
         );
         screenTex.needsUpdate = true;
@@ -1034,6 +1209,9 @@ export function CinemaStage3D({
       houseLightRight.intensity += (lightsTarget - houseLightRight.intensity) * 0.1;
       ambientLight.intensity += (ambTarget - ambientLight.intensity) * 0.1;
       topCutawayLight.intensity += (topFillTarget - topCutawayLight.intensity) * 0.1;
+
+      const targetBounceCol = bounceColors[screenSceneRef.current] ?? bounceColors.cinematic;
+      screenBounceLight.color.lerp(targetBounceCol, 0.08);
       screenBounceLight.intensity = houseLightsRef.current
         ? 9
         : 18 + Math.sin(tSec * 1.9) * 2.1;
@@ -1044,6 +1222,7 @@ export function CinemaStage3D({
       const activeSeat =
         seatsRef.current.find((s) => s.id === selectedIdRef.current) ??
         seatsRef.current[Math.floor(seatsRef.current.length / 2)];
+      const cmpSeat = seatsRef.current.find((s) => s.id === compareIdRef.current) ?? null;
 
       if (mode === "intro") {
         const sweepAngle = -0.35 + Math.sin(tSec * 0.7) * 0.35;
@@ -1095,7 +1274,40 @@ export function CinemaStage3D({
       currentLook.lerp(camTargetLook.current, 0.15);
       camera.lookAt(currentLook);
 
-      renderer.render(scene, camera);
+      if (splitActiveRef.current && cmpSeat && mode === "pov") {
+        // Dual-camera scissor rendering for live Before/After 2-POV visual comparison
+        const splitPx = Math.round(viewW * splitRatioRef.current);
+
+        // Position second camera directly at compareSeat eye level with identical glance offset
+        compareCamera.position.set(cmpSeat.x, cmpSeat.eyeY, cmpSeat.z);
+        const cBaseYaw = Math.atan2(-cmpSeat.x, -cmpSeat.z);
+        const cDistH = Math.hypot(cmpSeat.x, cmpSeat.z);
+        const cBasePitch = Math.atan2(screenMidY - cmpSeat.eyeY, cDistH);
+        const cYaw = cBaseYaw + povAngles.current.yaw;
+        const cPitch = cBasePitch + povAngles.current.pitch;
+        compareCamera.lookAt(
+          cmpSeat.x + Math.sin(cYaw) * Math.cos(cPitch) * 10,
+          cmpSeat.eyeY + Math.sin(cPitch) * 10,
+          cmpSeat.z + Math.cos(cYaw) * Math.cos(cPitch) * 10
+        );
+
+        renderer.setScissorTest(true);
+        renderer.setViewport(0, 0, viewW, viewH);
+
+        // Left half: active POV seat
+        renderer.setScissor(0, 0, splitPx, viewH);
+        renderer.render(scene, camera);
+
+        // Right half: compare POV seat
+        renderer.setScissor(splitPx, 0, viewW - splitPx, viewH);
+        renderer.render(scene, compareCamera);
+
+        renderer.setScissorTest(false);
+      } else {
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, viewW, viewH);
+        renderer.render(scene, camera);
+      }
 
       if (!announcedReady) {
         announcedReady = true;
@@ -1125,8 +1337,9 @@ export function CinemaStage3D({
 
   const povMoved = Math.abs(lookOffset.yaw) > 0.02 || Math.abs(lookOffset.pitch) > 0.02;
 
-  const modeLabel =
-    viewMode === "pov"
+  const modeLabel = isSplitRunning
+    ? `SPLIT POV: ${selectedSeat?.id ?? "-"} VS ${compareSeat?.id ?? "-"}`
+    : viewMode === "pov"
       ? `POV KURSI ${selectedSeat?.id ?? "-"}`
       : viewMode === "topdown"
         ? "SUDUT ATAS STUDIO"
@@ -1134,22 +1347,28 @@ export function CinemaStage3D({
           ? "MEMUAT STUDIO"
           : "ORBIT 3D";
 
-  const modeHint =
-    viewMode === "pov"
-      ? "Seret layar untuk menoleh kanan atau kiri"
+  const modeHint = isSplitRunning
+    ? "Geser garis emas untuk banding pandangan dua kursi"
+    : viewMode === "pov"
+      ? "Seret untuk menoleh · Panah keyboard untuk geser kursi"
       : viewMode === "topdown"
         ? "Klik kursi mana saja untuk langsung duduk di POV 3D"
         : "Seret untuk putar, scroll untuk zoom, klik kursi untuk duduk";
 
   return (
-    <div className="viewport-frame" aria-label="Viewport 3D Studio Bioskop">
+    <div
+      ref={frameRef}
+      className={`viewport-frame ${cinemaFullscreen ? "is-cinema-fullscreen" : ""}`}
+      aria-label="Viewport 3D Studio Bioskop"
+    >
       <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
 
       {!sceneReady && !webglError && (
         <div className="viewport-state-overlay" role="status">
           <p className="viewport-state-title">Menyiapkan auditorium 3D...</p>
           <p className="viewport-state-sub">
-            Merakit layar {studio.screenWidthM.toFixed(1)}m dan {seats.length} kursi {studio.studioName}.
+            Merakit layar {studio.screenWidthM.toFixed(1)}m dan {seats.length} kursi{" "}
+            {studio.studioName}.
           </p>
         </div>
       )}
@@ -1177,6 +1396,15 @@ export function CinemaStage3D({
                   Luruskan
                 </button>
               )}
+              {!compactHud && compareSeat && onToggleSplitCompare && (
+                <button
+                  type="button"
+                  className={`btn-hud ${isSplitRunning ? "active" : ""}`}
+                  onClick={onToggleSplitCompare}
+                >
+                  {isSplitRunning ? "Tutup Split POV" : "Split 2 POV"}
+                </button>
+              )}
               <button
                 type="button"
                 className={`btn-hud ${viewMode === "topdown" ? "active" : ""}`}
@@ -1200,24 +1428,72 @@ export function CinemaStage3D({
                   Orbit 3D
                 </button>
               )}
+              {!compactHud && (
+                <button
+                  type="button"
+                  className={`btn-hud ${cinemaFullscreen ? "active" : ""}`}
+                  onClick={handleToggleFullscreen}
+                >
+                  {cinemaFullscreen ? "Keluar Penuh" : "Layar Penuh"}
+                </button>
+              )}
             </div>
           </div>
 
-          {heatmapMode && (
+          {/* Interactive Split-Compare Divider Overlay */}
+          {isSplitRunning && selectedSeat && compareSeat && (
+            <>
+              <div
+                className="split-divider-line"
+                style={{ left: `${splitRatio * 100}%` }}
+                aria-hidden="true"
+              >
+                <span className="split-divider-handle">↔</span>
+              </div>
+
+              <input
+                type="range"
+                min={15}
+                max={85}
+                step={1}
+                value={Math.round(splitRatio * 100)}
+                onChange={(e) => setSplitRatio(Number(e.target.value) / 100)}
+                className="split-range-overlay"
+                aria-label={`Geser pembanding POV antara kursi ${selectedSeat.id} dan kursi ${compareSeat.id}`}
+              />
+
+              <div className="split-badge-left">
+                KIRI · {selectedSeat.id} ({selectedSeat.distanceM}m · {selectedSeat.comfortScore}/100)
+              </div>
+              <div className="split-badge-right">
+                KANAN · {compareSeat.id} ({compareSeat.distanceM}m · {compareSeat.comfortScore}/100)
+              </div>
+            </>
+          )}
+
+          {heatmapMode && !isSplitRunning && (
             <div className="viewport-heatmap-legend" aria-label="Legenda Heatmap 3D">
-              <span><i style={{ background: "#10b981" }} /> Sweet Spot (82+)</span>
-              <span><i style={{ background: "#e5a93c" }} /> Seimbang (64-81)</span>
-              <span><i style={{ background: "#d93829" }} /> Dongak / Samping</span>
+              <span>
+                <i style={{ background: "#10b981" }} /> Sweet Spot (82+)
+              </span>
+              <span>
+                <i style={{ background: "#e5a93c" }} /> Seimbang (64-81)
+              </span>
+              <span>
+                <i style={{ background: "#d93829" }} /> Dongak / Samping
+              </span>
             </div>
           )}
 
-          {hoveredSeat && (
+          {hoveredSeat && !isSplitRunning && (
             <div className="viewport-hover-tip">
               <strong>Kursi {hoveredSeat.id}</strong>
               {" · "}
               {hoveredSeat.distanceM} m
               {" · "}
-              {occupiedIds.has(hoveredSeat.id) ? "Terisi" : `${hoveredSeat.comfortScore}/100 · ${zoneLabelId(hoveredSeat.zone)}`}
+              {occupiedIds.has(hoveredSeat.id)
+                ? "Terisi"
+                : `${hoveredSeat.comfortScore}/100 · ${zoneLabelId(hoveredSeat.zone)}`}
             </div>
           )}
         </>
