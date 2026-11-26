@@ -4,14 +4,17 @@ import {
   CITY_FILTERS,
   SHOWTIMES,
   type CityFilter,
+  type ProjectionSceneMode,
   type StudioId,
   formatIdr,
   generateStudioSeats,
   getCenterSeatForRow,
+  seatPersonaLabel,
   zoneLabelId,
 } from "../data/studios";
 import { type CameraViewMode, CinemaStage3D } from "../components/CinemaStage3D";
 import { StudioCrossSection } from "../components/StudioCrossSection";
+import { exportStoryCardPng } from "../utils/storyCard";
 
 interface LandingPageProps {
   onNavigateBooking: (studioId: StudioId, showtime: string, seatId?: string) => void;
@@ -48,6 +51,7 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
   } | null>(null);
 
   const heroAnchorRef = useRef<HTMLDivElement | null>(null);
+  const heroCaptureRef = useRef<(() => string | null) | null>(null);
 
   const [heroViewMode, setHeroViewMode] = useState<CameraViewMode>(
     prefersReducedMotion ? "topdown" : "intro"
@@ -55,6 +59,9 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
   const [heroLightsOn, setHeroLightsOn] = useState(false);
   const [heroHeatmap, setHeroHeatmap] = useState(false);
   const [heroFrontViewers, setHeroFrontViewers] = useState(false);
+  const [heroSceneMode, setHeroSceneMode] = useState<ProjectionSceneMode>("cinematic");
+  const [heroTourActive, setHeroTourActive] = useState(false);
+  const [heroExportingStory, setHeroExportingStory] = useState(false);
 
   const heroStudio = useMemo(
     () => CINEMA_STUDIOS.find((s) => s.id === heroStudioId) ?? CINEMA_STUDIOS[0],
@@ -175,8 +182,36 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
   };
 
   const handleHeroSeatPick = (seatId: string) => {
+    setHeroTourActive(false);
     setHeroSeatByStudio((prev) => ({ ...prev, [heroStudio.id]: seatId }));
     setHeroViewMode("pov");
+  };
+
+  const handleHeroTour = () => {
+    if (heroTourActive) {
+      setHeroTourActive(false);
+      setHeroViewMode("pov");
+      return;
+    }
+    setHeroSeatByStudio((prev) => ({ ...prev, [heroStudio.id]: heroBestId }));
+    setHeroViewMode("pov");
+    setHeroTourActive(true);
+  };
+
+  const handleHeroStoryExport = async () => {
+    const snap = heroCaptureRef.current?.();
+    if (!snap) return;
+    setHeroExportingStory(true);
+    try {
+      await exportStoryCardPng({
+        povSnapshotDataUrl: snap,
+        studio: heroStudio,
+        branchName: heroStudio.branches[0]?.mallName,
+        seat: activeHeroSeat,
+      });
+    } finally {
+      setHeroExportingStory(false);
+    }
   };
 
   const quickPresetSeats = useMemo(() => {
@@ -340,10 +375,17 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                   houseLightsOn={heroLightsOn}
                   heatmapMode={heroHeatmap}
                   showFrontViewers={heroFrontViewers}
+                  screenScene={heroSceneMode}
+                  tourActive={heroTourActive}
+                  capturePovRef={heroCaptureRef}
                   compactHud
                   interactive={introPhase === "ready"}
                   onSelectSeat={handleHeroSeatPick}
-                  onViewModeChange={setHeroViewMode}
+                  onViewModeChange={(mode) => {
+                    setHeroTourActive(false);
+                    setHeroViewMode(mode);
+                  }}
+                  onTourEnd={() => setHeroTourActive(false)}
                   onSceneReady={() => setSceneMounted(true)}
                 />
               </div>
@@ -355,11 +397,10 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                 <span className="hero-metric-score">{activeHeroSeat.comfortScore}/100</span>
               </div>
               <p className="hero-metric-sub">
-                Jarak {activeHeroSeat.distanceM} m · Dongak{" "}
+                {seatPersonaLabel(activeHeroSeat, heroStudio)} · {activeHeroSeat.distanceM} m · Dongak{" "}
                 {activeHeroSeat.neckTiltDeg > 0
                   ? `+${activeHeroSeat.neckTiltDeg}°`
-                  : `${activeHeroSeat.neckTiltDeg}°`}{" "}
-                · {zoneLabelId(activeHeroSeat.zone)}
+                  : `${activeHeroSeat.neckTiltDeg}°`}
               </p>
             </div>
 
@@ -374,6 +415,22 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                   {item.label}
                 </button>
               ))}
+              <button
+                type="button"
+                className={`quick-seat-btn ${heroTourActive ? "active" : ""}`}
+                onClick={handleHeroTour}
+              >
+                {heroTourActive ? "Stop Tur" : "Tur Sinematik"}
+              </button>
+              <button
+                type="button"
+                className={`quick-seat-btn ${heroSceneMode === "countdown" ? "active" : ""}`}
+                onClick={() =>
+                  setHeroSceneMode((m) => (m === "countdown" ? "cinematic" : "countdown"))
+                }
+              >
+                Countdown 3·2·1
+              </button>
               <button
                 type="button"
                 className={`quick-seat-btn ${heroHeatmap ? "active" : ""}`}
@@ -393,7 +450,15 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                 className={`quick-seat-btn ${heroLightsOn ? "active" : ""}`}
                 onClick={() => setHeroLightsOn((v) => !v)}
               >
-                {heroLightsOn ? "Gelapkan Studio" : "Lampu Studio"}
+                {heroLightsOn ? "Gelapkan" : "Lampu"}
+              </button>
+              <button
+                type="button"
+                className="quick-seat-btn quick-seat-story"
+                disabled={heroExportingStory}
+                onClick={() => void handleHeroStoryExport()}
+              >
+                {heroExportingStory ? "Simpan Story..." : "Story WA 9:16"}
               </button>
             </div>
           </div>
@@ -568,11 +633,11 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
 
             <div className="calc-formula-note">
               <p className="calc-submetrics">
-                Dongak leher{" "}
+                <strong>{seatPersonaLabel(calcSeat, calcStudio)}</strong> · Dongak{" "}
                 <strong>
                   {calcSeat.neckTiltDeg > 0 ? `+${calcSeat.neckTiltDeg}°` : `${calcSeat.neckTiltDeg}°`}
                 </strong>{" "}
-                · Lebar pandang <strong>{calcSeat.screenFovDeg}°</strong> · Skor{" "}
+                · FOV <strong>{calcSeat.screenFovDeg}°</strong> · Skor{" "}
                 <strong>{calcSeat.comfortScore}/100</strong>
               </p>
               <p className="calc-explain">
@@ -580,6 +645,13 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
                 lantai) ke pusat layar {calcStudio.screenWidthM.toFixed(1)}m x{" "}
                 {calcStudio.screenHeightM.toFixed(1)}m mengacu rentang pandang nyaman SMPTE/THX.
               </p>
+              <button
+                type="button"
+                className="btn-brutal btn-brutal-dark"
+                onClick={() => onNavigateBooking(calcStudio.id, "19:30", calcSeat.id)}
+              >
+                Duduk di Kursi {calcSeat.id} (POV 3D)
+              </button>
             </div>
           </div>
         </div>

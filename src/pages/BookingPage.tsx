@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CINEMA_STUDIOS,
   CITY_FILTERS,
@@ -13,12 +13,13 @@ import {
   formatIdr,
   generateStudioSeats,
   hasSingleSeatGap,
-  zoneLabelId,
+  seatPersonaLabel,
 } from "../data/studios";
 import { type CameraViewMode, CinemaStage3D } from "../components/CinemaStage3D";
 import { SeatMap2D } from "../components/SeatMap2D";
 import { BookingModal } from "../components/BookingModal";
 import { playSpatialAudioTest, stopSpatialAudioTest } from "../utils/spatialAudio";
+import { exportStoryCardPng } from "../utils/storyCard";
 
 interface BookingPageProps {
   initialStudioId: StudioId;
@@ -38,6 +39,7 @@ const ASPECT_OPTIONS: Array<{ id: ScreenAspectMode; label: string }> = [
 
 const SCENE_OPTIONS: Array<{ id: ProjectionSceneMode; label: string }> = [
   { id: "cinematic", label: "Sinematik" },
+  { id: "countdown", label: "Countdown 3·2·1" },
   { id: "subtitles", label: "Subtitel 2 Baris" },
   { id: "contrast", label: "Gelap" },
   { id: "imax-grid", label: "Grid Optik" },
@@ -77,9 +79,14 @@ export function BookingPage({
   const [viewerHeightCm, setViewerHeightCm] = useState<number>(170);
   const [compareMode, setCompareMode] = useState(false);
   const [splitCompareActive, setSplitCompareActive] = useState(false);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const [tourActive, setTourActive] = useState(false);
+  const [exportingStory, setExportingStory] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
+
+  const capturePovRef = useRef<(() => string | null) | null>(null);
 
   const [userBookedByStudio, setUserBookedByStudio] = useState<Record<string, string[]>>(() =>
     loadSavedBookings()
@@ -334,6 +341,34 @@ export function BookingPage({
     if (ok) setAudioPlaying(true);
   };
 
+  const handleStartTour = () => {
+    if (tourActive) {
+      setTourActive(false);
+      setViewMode("pov");
+      return;
+    }
+    setSplitCompareActive(false);
+    setViewMode("pov");
+    setTourActive(true);
+  };
+
+  const handleExportStoryCard = async () => {
+    const snap = capturePovRef.current?.();
+    if (!snap) return;
+    setExportingStory(true);
+    try {
+      await exportStoryCardPng({
+        povSnapshotDataUrl: snap,
+        studio,
+        branchName: activeBranch.mallName,
+        seat: selectedSeat,
+        filmTitle: activeFilm.title,
+      });
+    } finally {
+      setExportingStory(false);
+    }
+  };
+
   const handleSelectFilm = (id: string) => {
     setFilmId(id);
     const chosen = SAMPLE_FILMS.find((f) => f.id === id);
@@ -421,10 +456,10 @@ export function BookingPage({
             <div className="stage-actions">
               <button
                 type="button"
-                className={`btn ${audioPlaying ? "btn-audio-playing" : ""}`}
-                onClick={handleToggleAudioTest}
+                className={`btn ${tourActive ? "btn-audio-playing" : ""}`}
+                onClick={handleStartTour}
               >
-                {audioPlaying ? "Hentikan Audio" : "Tes Audio 3D"}
+                {tourActive ? "Hentikan Tur" : "Tur Sinematik"}
               </button>
 
               <button
@@ -451,13 +486,30 @@ export function BookingPage({
                 {houseLightsOn ? "Gelapkan Lampu" : "Lampu Studio"}
               </button>
 
+              <button
+                type="button"
+                className={`btn ${calibrationOpen ? "btn-active" : ""}`}
+                onClick={() => setCalibrationOpen((v) => !v)}
+              >
+                {calibrationOpen ? "Tutup Kalibrasi" : "Atur Adegan & Tinggi"}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-story-wa"
+                disabled={exportingStory}
+                onClick={() => void handleExportStoryCard()}
+              >
+                {exportingStory ? "Membuat Story..." : "Story WA 9:16"}
+              </button>
+
               <button type="button" className="btn btn-primary" onClick={handleJumpBestSeat}>
                 Sweet Spot ({firstAvailableSweetSeat.id})
               </button>
             </div>
           </div>
 
-          {/* Indonesian Mall Selector + Community Tip Strip */}
+          {/* Indonesian Mall Selector + Community Tip + Audio/Share Controls */}
           <div className="mall-tip-bar">
             <div className="mall-select-wrap">
               <label htmlFor="branch-select">Cabang Mall:</label>
@@ -477,56 +529,66 @@ export function BookingPage({
               </select>
             </div>
             <p className="mall-tip-text">{activeBranch.communityTip}</p>
+            <div className="mall-bar-actions">
+              <button
+                type="button"
+                className={`btn ${audioPlaying ? "btn-audio-playing" : ""}`}
+                onClick={handleToggleAudioTest}
+              >
+                {audioPlaying ? "Hentikan Audio" : "Tes Audio 3D"}
+              </button>
+              <button type="button" className="btn" onClick={() => void handleSharePovLink()}>
+                {shareCopied ? "Link Disalin" : `Bagikan POV (${selectedSeat.id})`}
+              </button>
+            </div>
           </div>
 
-          {/* Real-time Eye Height, Projection Scene & Aspect Ratio Calibration Bar */}
-          <div className="calibration-bar">
-            <div className="height-control">
-              <label htmlFor="viewer-height-slider">
-                Tinggi: <strong>{viewerHeightCm} cm</strong> (Mata {selectedSeat.eyeY} m)
-              </label>
-              <input
-                id="viewer-height-slider"
-                type="range"
-                min={150}
-                max={190}
-                step={2}
-                value={viewerHeightCm}
-                onChange={(e) => setViewerHeightCm(Number(e.target.value))}
-                className="height-slider"
-              />
-            </div>
+          {/* Collapsible Eye Height, Projection Scene & Aspect Ratio Calibration Bar */}
+          {calibrationOpen && (
+            <div className="calibration-bar">
+              <div className="height-control">
+                <label htmlFor="viewer-height-slider">
+                  Tinggi: <strong>{viewerHeightCm} cm</strong> (Mata {selectedSeat.eyeY} m)
+                </label>
+                <input
+                  id="viewer-height-slider"
+                  type="range"
+                  min={150}
+                  max={190}
+                  step={2}
+                  value={viewerHeightCm}
+                  onChange={(e) => setViewerHeightCm(Number(e.target.value))}
+                  className="height-slider"
+                />
+              </div>
 
-            <div className="scene-control" role="group" aria-label="Pilih Adegan Proyeksi">
-              {SCENE_OPTIONS.map((sc) => (
-                <button
-                  key={sc.id}
-                  type="button"
-                  className={`aspect-btn ${screenScene === sc.id ? "active" : ""}`}
-                  onClick={() => setScreenScene(sc.id)}
-                >
-                  {sc.label}
-                </button>
-              ))}
-            </div>
+              <div className="scene-control" role="group" aria-label="Pilih Adegan Proyeksi">
+                {SCENE_OPTIONS.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    className={`aspect-btn ${screenScene === sc.id ? "active" : ""}`}
+                    onClick={() => setScreenScene(sc.id)}
+                  >
+                    {sc.label}
+                  </button>
+                ))}
+              </div>
 
-            <div className="aspect-control" role="group" aria-label="Pilih Rasio Film">
-              {ASPECT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  className={`aspect-btn ${screenAspect === opt.id ? "active" : ""}`}
-                  onClick={() => setScreenAspect(opt.id)}
-                >
-                  {opt.label}
-                </button>
-              ))}
+              <div className="aspect-control" role="group" aria-label="Pilih Rasio Film">
+                {ASPECT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`aspect-btn ${screenAspect === opt.id ? "active" : ""}`}
+                    onClick={() => setScreenAspect(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
-
-            <button type="button" className="btn" onClick={() => void handleSharePovLink()}>
-              {shareCopied ? "Link Disalin" : `Bagikan POV (${selectedSeat.id})`}
-            </button>
-          </div>
+          )}
 
           <CinemaStage3D
             studio={studio}
@@ -543,9 +605,18 @@ export function BookingPage({
             screenAspect={screenAspect}
             screenScene={screenScene}
             filmTitle={activeFilm.title}
-            onSelectSeat={handleSeatClick}
-            onViewModeChange={setViewMode}
+            tourActive={tourActive}
+            capturePovRef={capturePovRef}
+            onSelectSeat={(id) => {
+              setTourActive(false);
+              handleSeatClick(id);
+            }}
+            onViewModeChange={(mode) => {
+              setTourActive(false);
+              setViewMode(mode);
+            }}
             onToggleSplitCompare={() => setSplitCompareActive((v) => !v)}
+            onTourEnd={() => setTourActive(false)}
           />
 
           <div className="metrics-grid" aria-label="Metrik Ergonomi Kursi Terpilih">
@@ -578,9 +649,9 @@ export function BookingPage({
             </div>
 
             <div className="metric-box">
-              <p className="metric-label">Skor Kenyamanan</p>
+              <p className="metric-label">Skor &amp; Karakter Kursi</p>
               <p className="metric-val">{selectedSeat.comfortScore}/100</p>
-              <p className="metric-sub">{zoneLabelId(selectedSeat.zone)}</p>
+              <p className="metric-sub">{seatPersonaLabel(selectedSeat, studio)}</p>
             </div>
           </div>
         </section>
@@ -726,7 +797,7 @@ export function BookingPage({
             </section>
           )}
 
-          <section className="panel-card">
+          <section className="panel-card panel-card-sticky">
             <div className="panel-head">
               <h2 className="panel-title">Keranjang Kursi ({selectedSeatsList.length})</h2>
               <span className="tabular-sub">Terbaik: {bestSeatId}</span>

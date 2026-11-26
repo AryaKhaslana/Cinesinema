@@ -12,8 +12,9 @@
 
 ### 2. Halaman Simulasi Pesan Tiket (`/pesan`)
 - **Dual-Camera Split 2-POV Slider**: Render dua sudut pandang 3D sekaligus dalam satu canvas WebGL (`setScissorTest`) dengan garis geser kiri-kanan untuk membandingkan dua kursi secara visual.
+- **Tur Sinematik 3D & Export Story WA 9:16 PNG**: Terbangkan kamera otomatis dari ruang proyektor menyusuri lorong berkarpet hingga duduk di Sweet Spot, lalu ekspor jepretan 3D POV kursi menjadi poster vertikal `1080x1920 PNG` lengkap dengan julukan kursi untuk Status WhatsApp / IG Story.
 - **Audio Spasial 3D (Web Audio API)**: Tes surround kiri, tengah, kanan, dan subwoofer LFE yang posisi stereo serta redamannya mengikuti koordinat fisik `(x, z)` kursi yang sedang diduduki.
-- **Switcher 4 Adegan Proyeksi & 3 Rasio Layar**: Uji keterbacaan `Subtitel 2 Baris`, `Adegan Gelap` (cek silau lampu tangga), `Grid Optik` (cek kelengkungan), dan `Sinematik`, dengan rasio `2.39:1`, `1.90:1`, atau `1.85:1`.
+- **Switcher 5 Adegan Proyeksi & 3 Rasio Layar**: Uji `Countdown 3·2·1` proyektor 35mm, `Subtitel 2 Baris`, `Adegan Gelap` (cek silau lampu tangga), `Grid Optik` (cek kelengkungan), dan `Sinematik`, dengan rasio `2.39:1`, `1.90:1`, atau `1.85:1`.
 - **Fullscreen Cinema Mode & Navigasi Panah Keyboard**: Tekan `Layar Penuh` untuk tampilan POV bioskop penuh, lalu gunakan tombol panah (`← ↑ ↓ →`) untuk berpindah kursi langsung di dalam 3D.
 - **Direktori Cabang Mall Indonesia**: Pilih cabang mall nyata per studio (misal Grand Indonesia XXI, Gandaria City IMAX, Plaza Senayan Premiere, CGV Pacific Place Velvet, Cinepolis Lippo Plaza Jogja) lengkap dengan catatan baris terbaik.
 - **Multi-Seat (1 sampai 6 Kursi), Persistensi Lokal & Unduh E-Ticket PNG**: Pilih kursi rombongan, cek peringatan kursi jomblo, simpan riwayat kursi terpesan di `localStorage`, bagikan link POV (`/pesan?studio=...&seat=...`), dan unduh kartu tiket QR berformat PNG.

@@ -1903,6 +1903,34 @@ a {
   max-width: 48ch;
 }
 
+.mall-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.btn-story-wa,
+.quick-seat-story {
+  background: var(--field-red);
+  color: var(--field-red-ink);
+}
+
+.btn-story-wa:hover:not(:disabled),
+.quick-seat-story:hover:not(:disabled) {
+  background: #b82b1e;
+}
+
+.panel-card-sticky {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  border-top: 4px solid var(--accent);
+}
+
+.calc-formula-note {
+  align-items: flex-start;
+}
+
 .seat-btn.compared {
   background: var(--seat-compare);
   border-color: #fde68a;

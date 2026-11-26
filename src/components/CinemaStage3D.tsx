@@ -27,9 +27,12 @@ interface CinemaStage3DProps {
   compactHud?: boolean;
   interactive?: boolean;
   filmTitle?: string;
+  tourActive?: boolean;
+  capturePovRef?: React.MutableRefObject<(() => string | null) | null>;
   onSelectSeat: (seatId: string) => void;
   onViewModeChange: (mode: CameraViewMode) => void;
   onToggleSplitCompare?: () => void;
+  onTourEnd?: () => void;
   onSceneReady?: () => void;
 }
 
@@ -231,6 +234,62 @@ function drawProjectionFrame(
     ctx.font = "700 22px 'Red Hat Text', sans-serif";
     ctx.fillText("Kita tidak bisa kembali sebelum fajar tiba.", cx, innerY + innerH - 60);
     ctx.fillText("Semua jalur keluar kota sudah ditutup sejak malam.", cx, innerY + innerH - 32);
+  } else if (sceneMode === "countdown") {
+    // Classic 35mm film-leader countdown reel (3 -> 2 -> 1)
+    ctx.fillStyle = "#141218";
+    ctx.fillRect(18, innerY, width - 36, innerH);
+
+    // Subtle film flicker
+    const flicker = 0.04 + 0.04 * Math.abs(Math.sin(tSec * 24));
+    ctx.fillStyle = `rgba(243, 241, 236, ${flicker})`;
+    ctx.fillRect(18, innerY, width - 36, innerH);
+
+    const cycle = tSec % 4;
+    const digit = cycle < 1 ? "3" : cycle < 2 ? "2" : cycle < 3 ? "1" : "MULAI";
+    const frac = cycle % 1;
+    const midY = innerY + innerH / 2;
+    const ringR = Math.min(innerH * 0.36, 138);
+
+    // Crosshairs
+    ctx.strokeStyle = "rgba(243, 241, 236, 0.34)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, innerY + 12);
+    ctx.lineTo(cx, innerY + innerH - 12);
+    ctx.moveTo(18, midY);
+    ctx.lineTo(width - 18, midY);
+    ctx.stroke();
+
+    // Concentric rings
+    ctx.strokeStyle = "#f3f1ec";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, midY, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = "rgba(229, 169, 60, 0.8)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, midY, ringR * 0.78, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Sweeping radar wipe wedge
+    ctx.fillStyle = "rgba(229, 169, 60, 0.22)";
+    ctx.beginPath();
+    ctx.moveTo(cx, midY);
+    ctx.arc(cx, midY, ringR, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = digit === "MULAI" ? "#e5a93c" : "#f3f1ec";
+    ctx.font = `900 ${digit === "MULAI" ? 72 : 124}px 'Red Hat Display', sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(digit, cx, midY + 4);
+
+    ctx.fillStyle = "#b5b0be";
+    ctx.font = "700 16px 'Red Hat Text', sans-serif";
+    ctx.fillText(`PROYEKTOR 35MM · ${studio.shortName} · ${aspectLabel}`, cx, innerY + innerH - 28);
   } else if (sceneMode === "contrast") {
     // High-contrast dark thriller lighting to test exit-sign & aisle LED glare
     ctx.fillStyle = "#060508";
@@ -352,9 +411,12 @@ export function CinemaStage3D({
   compactHud = false,
   interactive = true,
   filmTitle,
+  tourActive = false,
+  capturePovRef,
   onSelectSeat,
   onViewModeChange,
   onToggleSplitCompare,
+  onTourEnd,
   onSceneReady,
 }: CinemaStage3DProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
@@ -381,8 +443,11 @@ export function CinemaStage3D({
   const screenSceneRef = useRef(screenScene);
   const studioRef = useRef(studio);
   const filmTitleRef = useRef(filmTitle);
+  const tourActiveRef = useRef(tourActive);
   const interactiveRef = useRef(interactive);
   const onSelectRef = useRef(onSelectSeat);
+  const onViewModeChangeRef = useRef(onViewModeChange);
+  const onTourEndRef = useRef(onTourEnd);
   const onSceneReadyRef = useRef(onSceneReady);
   const hoveredIdRef = useRef<string | null>(null);
 
@@ -409,9 +474,21 @@ export function CinemaStage3D({
   screenSceneRef.current = screenScene;
   studioRef.current = studio;
   filmTitleRef.current = filmTitle;
+  tourActiveRef.current = tourActive;
   interactiveRef.current = interactive;
   onSelectRef.current = onSelectSeat;
+  onViewModeChangeRef.current = onViewModeChange;
+  onTourEndRef.current = onTourEnd;
   onSceneReadyRef.current = onSceneReady;
+
+  const tourStartMsRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (tourActive) {
+      tourStartMsRef.current = performance.now();
+    } else {
+      tourStartMsRef.current = null;
+    }
+  }, [tourActive]);
 
   const camTargetPos = useRef(new THREE.Vector3(6, 13.5, 19.5));
   const camTargetLook = useRef(new THREE.Vector3(0, 2.2, 6.2));
@@ -1167,10 +1244,39 @@ export function CinemaStage3D({
 
     const bounceColors: Record<ProjectionSceneMode, THREE.Color> = {
       cinematic: new THREE.Color("#f2be6b"),
+      countdown: new THREE.Color("#e8dcba"),
       subtitles: new THREE.Color("#7ca8eb"),
       contrast: new THREE.Color("#e66858"),
       "imax-grid": new THREE.Color("#e8e4dc"),
     };
+
+    if (capturePovRef) {
+      capturePovRef.current = () => {
+        const activeSeat =
+          seatsRef.current.find((s) => s.id === selectedIdRef.current) ??
+          seatsRef.current[Math.floor(seatsRef.current.length / 2)];
+        if (!activeSeat) return null;
+
+        const prevCeiling = ceilingGroup.visible;
+        const prevPos = camera.position.clone();
+        const prevQuat = camera.quaternion.clone();
+
+        ceilingGroup.visible = true;
+        camera.position.set(activeSeat.x, activeSeat.eyeY, activeSeat.z);
+        camera.lookAt(0, screenMidY, 0);
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, viewW, viewH);
+        renderer.render(scene, camera);
+
+        const dataUrl = renderer.domElement.toDataURL("image/png");
+
+        ceilingGroup.visible = prevCeiling;
+        camera.position.copy(prevPos);
+        camera.quaternion.copy(prevQuat);
+        renderer.render(scene, camera);
+        return dataUrl;
+      };
+    }
 
     let rafId = 0;
     const startMs = performance.now();
@@ -1197,7 +1303,8 @@ export function CinemaStage3D({
       }
 
       const mode = viewModeRef.current;
-      const isElevatedView = mode === "topdown" || mode === "intro";
+      const inTour = tourActiveRef.current && tourStartMsRef.current !== null;
+      const isElevatedView = !inTour && (mode === "topdown" || mode === "intro");
       ceilingGroup.visible = !isElevatedView;
       beamMesh.visible = !isElevatedView && !houseLightsRef.current;
 
@@ -1224,7 +1331,34 @@ export function CinemaStage3D({
         seatsRef.current[Math.floor(seatsRef.current.length / 2)];
       const cmpSeat = seatsRef.current.find((s) => s.id === compareIdRef.current) ?? null;
 
-      if (mode === "intro") {
+      if (inTour && activeSeat && tourStartMsRef.current !== null) {
+        // 7-second scripted camera glide: rear projection booth -> carpeted aisle -> drop into active seat POV
+        const elapsedTour = (nowMs - tourStartMsRef.current) / 1000;
+        const durationTour = 7.0;
+        const p = Math.min(1, elapsedTour / durationTour);
+        const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+
+        const aisleX = finalAisleXs[0] ?? 0;
+        const startPos = new THREE.Vector3(aisleX * 0.35, boothY - 0.5, roomDepth - 1.4);
+        const midPos = new THREE.Vector3(aisleX, activeSeat.y + 1.85, Math.max(activeSeat.z + 2.5, focusZ));
+        const endPos = new THREE.Vector3(activeSeat.x, activeSeat.eyeY, activeSeat.z);
+
+        if (ease < 0.48) {
+          const u = ease / 0.48;
+          camTargetPos.current.lerpVectors(startPos, midPos, u);
+        } else {
+          const u = (ease - 0.48) / 0.52;
+          camTargetPos.current.lerpVectors(midPos, endPos, u);
+        }
+        camTargetLook.current.set(0, screenMidY, 0.4);
+
+        if (p >= 1) {
+          tourActiveRef.current = false;
+          tourStartMsRef.current = null;
+          onViewModeChangeRef.current("pov");
+          onTourEndRef.current?.();
+        }
+      } else if (mode === "intro") {
         const sweepAngle = -0.35 + Math.sin(tSec * 0.7) * 0.35;
         const radius = Math.max(16.5, roomDepth * 0.92);
         camTargetLook.current.set(0, screenMidY * 0.58, focusZ * 0.65);
@@ -1325,6 +1459,7 @@ export function CinemaStage3D({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       dom.removeEventListener("wheel", onWheel);
+      if (capturePovRef) capturePovRef.current = null;
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
     };
@@ -1337,15 +1472,17 @@ export function CinemaStage3D({
 
   const povMoved = Math.abs(lookOffset.yaw) > 0.02 || Math.abs(lookOffset.pitch) > 0.02;
 
-  const modeLabel = isSplitRunning
-    ? `SPLIT POV: ${selectedSeat?.id ?? "-"} VS ${compareSeat?.id ?? "-"}`
-    : viewMode === "pov"
-      ? `POV KURSI ${selectedSeat?.id ?? "-"}`
-      : viewMode === "topdown"
-        ? "SUDUT ATAS STUDIO"
-        : viewMode === "intro"
-          ? "MEMUAT STUDIO"
-          : "ORBIT 3D";
+  const modeLabel = tourActive
+    ? `TUR SINEMATIK -> ${selectedSeat?.id ?? "-"}`
+    : isSplitRunning
+      ? `SPLIT POV: ${selectedSeat?.id ?? "-"} VS ${compareSeat?.id ?? "-"}`
+      : viewMode === "pov"
+        ? `POV KURSI ${selectedSeat?.id ?? "-"}`
+        : viewMode === "topdown"
+          ? "SUDUT ATAS STUDIO"
+          : viewMode === "intro"
+            ? "MEMUAT STUDIO"
+            : "ORBIT 3D";
 
   const modeHint = isSplitRunning
     ? "Geser garis emas untuk banding pandangan dua kursi"

@@ -8,7 +8,7 @@ export type StudioId =
 
 export type CityFilter = "Semua" | "Jakarta" | "Bandung" | "Surabaya" | "Lainnya";
 export type ScreenAspectMode = "scope" | "imax" | "flat";
-export type ProjectionSceneMode = "cinematic" | "subtitles" | "contrast" | "imax-grid";
+export type ProjectionSceneMode = "cinematic" | "countdown" | "subtitles" | "contrast" | "imax-grid";
 
 export interface MallBranch {
   id: string;
@@ -616,4 +616,15 @@ export function zoneLabelId(zone: SeatComfortZone): string {
     default:
       return "Seimbang";
   }
+}
+
+export function seatPersonaLabel(seat: ComputedSeat, studio: CinemaStudioSpec): string {
+  if (studio.seatStyle === "bed") return "Mode Rebahan Sultan";
+  if (studio.seatStyle === "recliner" && seat.comfortScore >= 82) return "Recliner Sultan";
+  if (seat.comfortScore >= 88) return "Raja Sweet Spot";
+  if (seat.zone === "sweet-spot") return "Zona Emas Subtitel";
+  if (seat.zone === "front-steep") return "Pasukan Dongak";
+  if (seat.zone === "side-angle") return "Tim Intip Samping";
+  if (seat.zone === "back-relaxed") return "Baris Santai Belakang";
+  return "Posisi Aman Seimbang";
 }
