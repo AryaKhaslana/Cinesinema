@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import {
   type CinemaStudioSpec,
   type ComputedSeat,
@@ -25,6 +26,7 @@ interface CinemaStage3DProps {
   screenAspect?: ScreenAspectMode;
   screenScene?: ProjectionSceneMode;
   compactHud?: boolean;
+  minimalHud?: boolean;
   interactive?: boolean;
   filmTitle?: string;
   tourActive?: boolean;
@@ -103,24 +105,32 @@ function createRowMarkerTexture(letter: string): THREE.CanvasTexture {
 
 function createVelvetBumpTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = 256;
+  canvas.height = 256;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#808080";
-    ctx.fillRect(0, 0, 128, 128);
-    for (let y = 0; y < 128; y += 2) {
-      for (let x = 0; x < 128; x += 2) {
-        const v = 112 + Math.floor(Math.abs(Math.sin(x * 12.7 + y * 31.3)) * 32);
-        ctx.fillStyle = `rgb(${v},${v},${v})`;
-        ctx.fillRect(x, y, 2, 2);
+    const img = ctx.createImageData(256, 256);
+    const data = img.data;
+    for (let y = 0; y < 256; y++) {
+      for (let x = 0; x < 256; x++) {
+        // Fine woven plush nap micro-texture for soft velvet sheen breakup
+        const n1 = Math.sin(x * 0.42 + y * 0.17) * 0.5 + 0.5;
+        const n2 = Math.sin(x * 1.9 - y * 2.3) * 0.5 + 0.5;
+        const grain = Math.abs(Math.sin(x * 12.9898 + y * 78.233)) % 1;
+        const v = Math.floor(108 + n1 * 18 + n2 * 14 + grain * 18);
+        const idx = (y * 256 + x) * 4;
+        data[idx] = v;
+        data[idx + 1] = v;
+        data[idx + 2] = v;
+        data[idx + 3] = 255;
       }
     }
+    ctx.putImageData(img, 0, 0);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
+  tex.repeat.set(4, 4);
   return tex;
 }
 
@@ -312,86 +322,127 @@ function drawProjectionFrame(
     ctx.font = "700 18px 'Red Hat Text', sans-serif";
     ctx.fillText(`CEK SILAU LAMPU TANGGA & PAPAN KELUAR  |  ${aspectLabel}`, cx, cy + 26);
   } else {
-    // Default Cinematic Widescreen Horizon
-    const horizonGrad = ctx.createLinearGradient(0, innerY, width, innerY + innerH);
-    const pulse = 0.5 + 0.25 * Math.sin(tSec * 0.55);
-    horizonGrad.addColorStop(0, "#0b1324");
-    horizonGrad.addColorStop(Math.max(0.15, Math.min(0.85, pulse)), "#3f2414");
-    horizonGrad.addColorStop(0.72, "#22121a");
-    horizonGrad.addColorStop(1, "#090a10");
-    ctx.fillStyle = horizonGrad;
-    ctx.fillRect(18, innerY, width - 36, innerH);
+    // Atmospheric Moonlit Twilight Horizon — clean cinematic projection frame
+    const horizonY = innerY + innerH * 0.66;
+    const skyGrad = ctx.createLinearGradient(0, innerY, width * 0.85, horizonY);
+    skyGrad.addColorStop(0, "#1c2d42");
+    skyGrad.addColorStop(0.45, "#3a4c60");
+    skyGrad.addColorStop(0.82, "#7f7976");
+    skyGrad.addColorStop(1, "#c29c7a");
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(18, innerY, width - 36, horizonY - innerY);
 
-    const flareX = width * (0.2 + 0.6 * (0.5 + 0.5 * Math.sin(tSec * 0.42)));
-    const flareY = innerY + innerH * 0.44;
-    const flareGrad = ctx.createRadialGradient(flareX, flareY, 8, flareX, flareY, 260);
-    flareGrad.addColorStop(0, "rgba(244, 198, 108, 0.34)");
-    flareGrad.addColorStop(0.5, "rgba(217, 56, 41, 0.14)");
-    flareGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = flareGrad;
-    ctx.fillRect(18, innerY, width - 36, innerH);
+    // Warm twilight haze glow near right horizon
+    const glowX = width * (0.74 + Math.sin(tSec * 0.18) * 0.02);
+    const duskGlow = ctx.createRadialGradient(glowX, horizonY, 10, glowX, horizonY, 320);
+    duskGlow.addColorStop(0, "rgba(246, 204, 152, 0.56)");
+    duskGlow.addColorStop(0.5, "rgba(210, 158, 118, 0.2)");
+    duskGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = duskGlow;
+    ctx.fillRect(18, innerY, width - 36, horizonY - innerY);
 
-    ctx.fillStyle = "rgba(8, 8, 12, 0.74)";
+    // Rising pale full moon over left horizon
+    const moonX = width * 0.34;
+    const moonY = horizonY - 38 + Math.sin(tSec * 0.22) * 3;
+    const moonR = Math.min(innerH * 0.16, 46);
+    const moonHalo = ctx.createRadialGradient(moonX, moonY, moonR * 0.6, moonX, moonY, moonR * 3.1);
+    moonHalo.addColorStop(0, "rgba(250, 232, 198, 0.42)");
+    moonHalo.addColorStop(1, "rgba(250, 232, 198, 0)");
+    ctx.fillStyle = moonHalo;
     ctx.beginPath();
-    ctx.moveTo(18, innerY + innerH);
-    ctx.lineTo(18, innerY + innerH * 0.78);
-    ctx.lineTo(width * 0.16, innerY + innerH * 0.69);
-    ctx.lineTo(width * 0.28, innerY + innerH * 0.76);
-    ctx.lineTo(width * 0.45, innerY + innerH * 0.64);
-    ctx.lineTo(width * 0.64, innerY + innerH * 0.74);
-    ctx.lineTo(width * 0.82, innerY + innerH * 0.65);
-    ctx.lineTo(width - 18, innerY + innerH * 0.75);
-    ctx.lineTo(width - 18, innerY + innerH);
+    ctx.arc(moonX, moonY, moonR * 3.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    const moonDisc = ctx.createRadialGradient(
+      moonX - moonR * 0.25,
+      moonY - moonR * 0.2,
+      moonR * 0.1,
+      moonX,
+      moonY,
+      moonR
+    );
+    moonDisc.addColorStop(0, "#f5ead6");
+    moonDisc.addColorStop(0.7, "#d9ccb4");
+    moonDisc.addColorStop(1, "#afa28d");
+    ctx.fillStyle = moonDisc;
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle lunar mare texture spots
+    ctx.fillStyle = "rgba(115, 106, 94, 0.22)";
+    ctx.beginPath();
+    ctx.arc(moonX - moonR * 0.22, moonY + moonR * 0.08, moonR * 0.28, 0, Math.PI * 2);
+    ctx.arc(moonX + moonR * 0.2, moonY - moonR * 0.16, moonR * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Calm dusk ocean surface
+    const seaGrad = ctx.createLinearGradient(0, horizonY, 0, innerY + innerH);
+    seaGrad.addColorStop(0, "#2b3b4e");
+    seaGrad.addColorStop(0.45, "#192534");
+    seaGrad.addColorStop(1, "#0b111a");
+    ctx.fillStyle = seaGrad;
+    ctx.fillRect(18, horizonY, width - 36, innerY + innerH - horizonY);
+
+    // Shimmering moon reflection path on water
+    for (let r = 0; r < 14; r++) {
+      const frac = r / 14;
+      const ry = horizonY + 4 + frac * (innerY + innerH - horizonY - 12);
+      const rw = (moonR * 1.45 - frac * 18) + Math.sin(tSec * 1.6 + r * 1.3) * 8;
+      ctx.fillStyle = `rgba(235, 222, 198, ${(0.28 * (1 - frac)).toFixed(3)})`;
+      ctx.fillRect(moonX - rw / 2, ry, rw, 2.5);
+    }
+
+    // Distant lighthouse / reef silhouette on right horizon
+    const shipX = width * 0.64;
+    ctx.fillStyle = "rgba(18, 24, 34, 0.84)";
+    ctx.beginPath();
+    ctx.moveTo(shipX - 38, horizonY + 1);
+    ctx.lineTo(shipX + 34, horizonY + 1);
+    ctx.lineTo(shipX + 26, horizonY - 5);
+    ctx.lineTo(shipX + 3, horizonY - 5);
+    ctx.lineTo(shipX + 1, horizonY - 22);
+    ctx.lineTo(shipX - 3, horizonY - 22);
+    ctx.lineTo(shipX - 6, horizonY - 6);
+    ctx.lineTo(shipX - 30, horizonY - 6);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = "rgba(229, 169, 60, 0.24)";
-    ctx.fillRect(18, flareY - 1.5, width - 36, 3);
-
-    ctx.fillStyle = "#f3f1ec";
-    ctx.font = "900 42px 'Red Hat Display', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(filmTitle ? filmTitle.toUpperCase() : studio.shortName, cx, cy - 16);
-
-    ctx.fillStyle = "#e5a93c";
-    ctx.font = "700 19px 'Red Hat Text', sans-serif";
-    ctx.fillText(
-      `${studio.studioName.toUpperCase()}  |  ${aspectLabel}  |  ${studio.screenWidthM.toFixed(1)}M x ${studio.screenHeightM.toFixed(1)}M`,
-      cx,
-      cy + 24
-    );
-
-    ctx.fillStyle = "rgba(8, 8, 12, 0.78)";
-    ctx.fillRect(cx - 280, innerY + innerH - 50, 560, 32);
-    ctx.fillStyle = "#f3f1ec";
-    ctx.font = "600 17px 'Red Hat Text', sans-serif";
-    ctx.fillText("Tes baca subtitel & cek halangan kepala penonton baris depan.", cx, innerY + innerH - 33);
+    // Subtle film title caption at bottom edge (clean, restrained)
+    if (filmTitle) {
+      ctx.fillStyle = "rgba(245, 245, 247, 0.72)";
+      ctx.font = "600 15px 'Inter', -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        `${filmTitle}  ·  ${aspectLabel}`,
+        cx,
+        innerY + innerH - 22
+      );
+    }
   }
 
-  // Corner framing brackets
-  ctx.strokeStyle = "rgba(243, 241, 236, 0.28)";
-  ctx.lineWidth = 2;
-  const pad = 34;
-  const brk = 26;
-  ctx.beginPath();
-  ctx.moveTo(pad, innerY + pad + brk);
-  ctx.lineTo(pad, innerY + pad);
-  ctx.lineTo(pad + brk, innerY + pad);
-  ctx.moveTo(width - pad - brk, innerY + pad);
-  ctx.lineTo(width - pad, innerY + pad);
-  ctx.lineTo(width - pad, innerY + pad + brk);
-  ctx.moveTo(pad, innerY + innerH - pad - brk);
-  ctx.lineTo(pad, innerY + innerH - pad);
-  ctx.lineTo(pad + brk, innerY + innerH - pad);
-  ctx.moveTo(width - pad - brk, innerY + innerH - pad);
-  ctx.lineTo(width - pad, innerY + innerH - pad);
-  ctx.lineTo(width - pad, innerY + innerH - pad - brk);
-  ctx.stroke();
-
-  const prog = ((tSec * 0.08) % 1) * (width - 96);
-  ctx.fillStyle = "rgba(229, 169, 60, 0.75)";
-  ctx.fillRect(48, Math.max(4, barH - 6), prog, 3);
+  // Optical framing brackets only in calibration grid mode
+  if (sceneMode === "imax-grid") {
+    ctx.strokeStyle = "rgba(243, 241, 236, 0.28)";
+    ctx.lineWidth = 2;
+    const pad = 34;
+    const brk = 26;
+    ctx.beginPath();
+    ctx.moveTo(pad, innerY + pad + brk);
+    ctx.lineTo(pad, innerY + pad);
+    ctx.lineTo(pad + brk, innerY + pad);
+    ctx.moveTo(width - pad - brk, innerY + pad);
+    ctx.lineTo(width - pad, innerY + pad);
+    ctx.lineTo(width - pad, innerY + pad + brk);
+    ctx.moveTo(pad, innerY + innerH - pad - brk);
+    ctx.lineTo(pad, innerY + innerH - pad);
+    ctx.lineTo(pad + brk, innerY + innerH - pad);
+    ctx.moveTo(width - pad - brk, innerY + innerH - pad);
+    ctx.lineTo(width - pad, innerY + innerH - pad);
+    ctx.lineTo(width - pad, innerY + innerH - pad - brk);
+    ctx.stroke();
+  }
 }
 
 export function CinemaStage3D({
@@ -409,6 +460,7 @@ export function CinemaStage3D({
   screenAspect = "scope",
   screenScene = "cinematic",
   compactHud = false,
+  minimalHud = false,
   interactive = true,
   filmTitle,
   tourActive = false,
@@ -587,19 +639,26 @@ export function CinemaStage3D({
     const roomDepth = currentStudio.firstRowDistM + currentStudio.rows * currentStudio.rowPitchM + 4.0;
     const roomHeight = Math.max(10.5, currentStudio.screenBottomY + currentStudio.screenHeightM + 2.6);
 
-    const ambientLight = new THREE.AmbientLight("#cfc8dc", 0.44);
+    const ambientLight = new THREE.AmbientLight("#b4bcd0", 0.22);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight("#ffebd2", "#140e16", 0.36);
+    const hemiLight = new THREE.HemisphereLight("#d9e3f5", "#09070a", 0.34);
     scene.add(hemiLight);
 
-    const screenBounceLight = new THREE.PointLight("#f2be6b", 18, 42, 1.3);
+    const screenBounceLight = new THREE.PointLight("#dce4f2", 26, 48, 1.25);
     screenBounceLight.position.set(
       0,
-      currentStudio.screenBottomY + currentStudio.screenHeightM * 0.5,
-      3.2
+      currentStudio.screenBottomY + currentStudio.screenHeightM * 0.56,
+      3.4
     );
     scene.add(screenBounceLight);
+
+    // Soft forward grazing light from screen onto rounded velvet seat tops
+    const screenRimLight = new THREE.DirectionalLight("#e6e2d8", 1.15);
+    screenRimLight.position.set(0, currentStudio.screenBottomY + currentStudio.screenHeightM * 0.85, 0.6);
+    screenRimLight.target.position.set(0, currentStudio.rows * currentStudio.rowRiseM * 0.45, roomDepth * 0.65);
+    scene.add(screenRimLight);
+    scene.add(screenRimLight.target);
 
     const houseLightLeft = new THREE.PointLight("#ffe2b5", 0, 42, 1.4);
     houseLightLeft.position.set(-roomWidth * 0.32, roomHeight * 0.72, roomDepth * 0.48);
@@ -881,28 +940,50 @@ export function CinemaStage3D({
     const isRecliner = currentStudio.seatStyle === "recliner";
     const isBed = currentStudio.seatStyle === "bed";
 
-    const seatW = isBed ? 0.82 : isRecliner ? 0.72 : 0.45;
-    const cushionD = isBed ? 1.15 : isRecliner ? 0.72 : 0.45;
-    const backTilt = isBed ? -0.28 : isRecliner ? -0.22 : -0.14;
+    const seatW = isBed ? 0.84 : isRecliner ? 0.74 : 0.5;
+    const cushionD = isBed ? 1.15 : isRecliner ? 0.72 : 0.48;
+    const backTilt = isBed ? -0.28 : isRecliner ? -0.22 : -0.15;
 
-    const cushionGeom = track(new THREE.BoxGeometry(seatW, isBed ? 0.22 : 0.14, cushionD));
-    const backGeom = track(new THREE.BoxGeometry(seatW + 0.01, 0.56, 0.13));
-    const headrestGeom = track(new THREE.BoxGeometry(seatW * 0.9, 0.19, 0.16));
-    const armGeom = track(new THREE.BoxGeometry(isRecliner ? 0.12 : 0.065, 0.12, cushionD * 0.92));
-    const pedestalGeom = track(new THREE.BoxGeometry(isBed ? seatW * 0.8 : 0.18, 0.34, 0.28));
+    // Sculpted plush rounded cinema seat anatomy (no boxy sharp corners)
+    const cushionGeom = track(
+      new RoundedBoxGeometry(seatW, isBed ? 0.24 : 0.16, cushionD, 4, isBed ? 0.075 : 0.055)
+    );
+    const backGeom = track(
+      new RoundedBoxGeometry(seatW * 1.04, 0.64, 0.18, 5, 0.07)
+    );
+    const headrestGeom = track(
+      new RoundedBoxGeometry(seatW * 1.02, 0.28, 0.21, 5, 0.095)
+    );
+    const armGeom = track(
+      new RoundedBoxGeometry(isRecliner ? 0.13 : 0.08, 0.11, cushionD * 0.86, 3, 0.036)
+    );
+    const pedestalGeom = track(
+      isBed
+        ? new RoundedBoxGeometry(seatW * 0.82, 0.34, 0.32, 3, 0.04)
+        : new THREE.CylinderGeometry(0.065, 0.095, 0.34, 12)
+    );
+
+    const velvetSheenColor = isRecliner
+      ? new THREE.Color("#b88d68")
+      : currentStudio.id === "xxi-imax"
+        ? new THREE.Color("#6e8ec4")
+        : new THREE.Color("#e46b68");
 
     const plushMat = track(
-      new THREE.MeshStandardMaterial({
-        roughness: 0.76,
-        metalness: 0.06,
+      new THREE.MeshPhysicalMaterial({
+        roughness: isRecliner ? 0.58 : 0.86,
+        metalness: 0.0,
+        sheen: isRecliner ? 0.35 : 1.0,
+        sheenRoughness: isRecliner ? 0.55 : 0.44,
+        sheenColor: velvetSheenColor,
         bumpMap: velvetBump,
-        bumpScale: 0.03,
+        bumpScale: isRecliner ? 0.012 : 0.022,
       })
     );
     const frameHardwareMat = track(
       new THREE.MeshStandardMaterial({
-        color: isRecliner ? "#2c221b" : "#15141a",
-        roughness: 0.52,
+        color: isRecliner ? "#261c16" : "#121216",
+        roughness: 0.46,
         metalness: 0.35,
       })
     );
@@ -930,26 +1011,26 @@ export function CinemaStage3D({
       dummy.updateMatrix();
       cushionInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(seat.x, seat.y + 0.73, seat.z + (isBed ? 0.28 : 0.22));
+      dummy.position.set(seat.x, seat.y + 0.73, seat.z + (isBed ? 0.28 : 0.21));
       dummy.rotation.set(backTilt, 0, 0);
       dummy.scale.set(vipScale, 1, 1);
       dummy.updateMatrix();
       backInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(seat.x, seat.y + 1.03, seat.z + (isBed ? 0.34 : 0.26));
-      dummy.rotation.set(-0.08, 0, 0);
+      dummy.position.set(seat.x, seat.y + 1.01, seat.z + (isBed ? 0.33 : 0.24));
+      dummy.rotation.set(backTilt * 0.55, 0, 0);
       dummy.scale.set(vipScale, 1, 1);
       dummy.updateMatrix();
       headrestInst.setMatrixAt(idx, dummy.matrix);
 
-      const armOffset = seatW / 2 + (isRecliner ? 0.05 : 0.03);
-      dummy.position.set(seat.x - armOffset, seat.y + 0.56, seat.z + 0.02);
+      const armOffset = seatW / 2 + (isRecliner ? 0.05 : 0.025);
+      dummy.position.set(seat.x - armOffset, seat.y + 0.54, seat.z + 0.02);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       armLeftInst.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(seat.x + armOffset, seat.y + 0.56, seat.z + 0.02);
+      dummy.position.set(seat.x + armOffset, seat.y + 0.54, seat.z + 0.02);
       dummy.updateMatrix();
       armRightInst.setMatrixAt(idx, dummy.matrix);
     });
@@ -1021,18 +1102,22 @@ export function CinemaStage3D({
       torsoInst.instanceMatrix.needsUpdate = true;
     }
 
-    const baseUpholstery = new THREE.Color(currentStudio.seatUpholsteryHex);
-    const colorVip = new THREE.Color("#6b4c1e");
-    const colorSweet = baseUpholstery.clone().lerp(new THREE.Color("#e5a93c"), 0.34);
-    const colorOccupied = new THREE.Color("#231c24");
-    const colorSelected = new THREE.Color("#10b981");
-    const colorCompanion = new THREE.Color("#34d399");
-    const colorCompare = new THREE.Color("#f59e0b");
-    const colorHover = new THREE.Color("#f3f1ec");
-    const headBaseTint = baseUpholstery.clone().multiplyScalar(1.16);
+    const baseUpholstery = new THREE.Color(
+      currentStudio.seatStyle === "standard" && currentStudio.id !== "xxi-imax"
+        ? "#8f151b"
+        : currentStudio.seatUpholsteryHex
+    );
+    const colorVip = new THREE.Color("#5c3f26");
+    const colorSweet = baseUpholstery.clone().lerp(new THREE.Color("#f5c45e"), 0.26);
+    const colorOccupied = new THREE.Color("#221d23");
+    const colorSelected = new THREE.Color("#f5c45e");
+    const colorCompanion = new THREE.Color("#d9a94e");
+    const colorCompare = new THREE.Color("#f5f5f7");
+    const colorHover = new THREE.Color("#f5f5f7");
+    const headBaseTint = baseUpholstery.clone().multiplyScalar(1.12);
 
-    const heatBest = new THREE.Color("#10b981");
-    const heatMid = new THREE.Color("#e5a93c");
+    const heatBest = new THREE.Color("#34d399");
+    const heatMid = new THREE.Color("#f5c45e");
     const heatBad = new THREE.Color("#d93829");
 
     function updateSeatColors() {
@@ -1043,6 +1128,7 @@ export function CinemaStage3D({
       const hovId = hoveredIdRef.current;
       const allSeats = seatsRef.current;
       const isHeat = heatmapRef.current;
+      const isRealisticPov = viewModeRef.current === "pov" && !isHeat;
 
       for (let i = 0; i < allSeats.length; i++) {
         const s = allSeats[i];
@@ -1063,12 +1149,16 @@ export function CinemaStage3D({
             c = heatBad;
             hc = heatBad;
           }
+        } else if (isRealisticPov) {
+          // Authentic plush cinema velvet in first-person POV without jarring HUD-colored seats
+          c = s.isVip && currentStudio.seatStyle === "standard" ? colorVip : baseUpholstery;
+          hc = s.isVip && currentStudio.seatStyle === "standard" ? colorVip.clone().multiplyScalar(1.14) : headBaseTint;
         } else {
           c = s.isVip ? colorVip : baseUpholstery;
-          hc = s.isVip ? new THREE.Color("#e5a93c") : headBaseTint;
+          hc = s.isVip ? new THREE.Color("#c89b52") : headBaseTint;
           if (s.zone === "sweet-spot" && !occ.has(s.id)) {
             c = colorSweet;
-            hc = new THREE.Color("#e5a93c");
+            hc = new THREE.Color("#e8b85c");
           }
           if (occ.has(s.id)) {
             c = colorOccupied;
@@ -1080,11 +1170,11 @@ export function CinemaStage3D({
           c = colorHover;
           hc = colorHover;
         }
-        if (s.id === cmpId) {
+        if (s.id === cmpId && !isRealisticPov) {
           c = colorCompare;
           hc = colorCompare;
         }
-        if (selSet.has(s.id)) {
+        if (selSet.has(s.id) && !isRealisticPov) {
           c = s.id === selId ? colorSelected : colorCompanion;
           hc = s.id === selId ? colorHover : colorCompanion;
         }
@@ -1243,7 +1333,7 @@ export function CinemaStage3D({
     resizeObserver.observe(container);
 
     const bounceColors: Record<ProjectionSceneMode, THREE.Color> = {
-      cinematic: new THREE.Color("#f2be6b"),
+      cinematic: new THREE.Color("#cfd9eb"),
       countdown: new THREE.Color("#e8dcba"),
       subtitles: new THREE.Color("#7ca8eb"),
       contrast: new THREE.Color("#e66858"),
@@ -1320,8 +1410,9 @@ export function CinemaStage3D({
       const targetBounceCol = bounceColors[screenSceneRef.current] ?? bounceColors.cinematic;
       screenBounceLight.color.lerp(targetBounceCol, 0.08);
       screenBounceLight.intensity = houseLightsRef.current
-        ? 9
-        : 18 + Math.sin(tSec * 1.9) * 2.1;
+        ? 10
+        : 24 + Math.sin(tSec * 1.4) * 2.4;
+      screenRimLight.intensity = houseLightsRef.current ? 0.45 : isElevatedView ? 0.65 : 1.35;
 
       updateSeatColors();
       updateViewerSilhouettes();
@@ -1521,61 +1612,63 @@ export function CinemaStage3D({
 
       {sceneReady && !webglError && interactive && viewMode !== "intro" && (
         <>
-          <div className="viewport-hud-top">
-            <div className="hud-tag">
-              <strong className="hud-tag-mode">{modeLabel}</strong>
-              {!compactHud && <span className="hud-tag-hint">{modeHint}</span>}
-            </div>
+          {!minimalHud && (
+            <div className="viewport-hud-top">
+              <div className="hud-tag">
+                <strong className="hud-tag-mode">{modeLabel}</strong>
+                {!compactHud && <span className="hud-tag-hint">{modeHint}</span>}
+              </div>
 
-            <div className="hud-controls">
-              {viewMode === "pov" && povMoved && (
-                <button type="button" className="btn-hud" onClick={handleResetLook}>
-                  Luruskan
-                </button>
-              )}
-              {!compactHud && compareSeat && onToggleSplitCompare && (
+              <div className="hud-controls">
+                {viewMode === "pov" && povMoved && (
+                  <button type="button" className="btn-hud" onClick={handleResetLook}>
+                    Luruskan
+                  </button>
+                )}
+                {!compactHud && compareSeat && onToggleSplitCompare && (
+                  <button
+                    type="button"
+                    className={`btn-hud ${isSplitRunning ? "active" : ""}`}
+                    onClick={onToggleSplitCompare}
+                  >
+                    {isSplitRunning ? "Tutup Split POV" : "Split 2 POV"}
+                  </button>
+                )}
                 <button
                   type="button"
-                  className={`btn-hud ${isSplitRunning ? "active" : ""}`}
-                  onClick={onToggleSplitCompare}
+                  className={`btn-hud ${viewMode === "topdown" ? "active" : ""}`}
+                  onClick={() => onViewModeChange("topdown")}
                 >
-                  {isSplitRunning ? "Tutup Split POV" : "Split 2 POV"}
+                  Sudut Atas
                 </button>
-              )}
-              <button
-                type="button"
-                className={`btn-hud ${viewMode === "topdown" ? "active" : ""}`}
-                onClick={() => onViewModeChange("topdown")}
-              >
-                Sudut Atas
-              </button>
-              <button
-                type="button"
-                className={`btn-hud ${viewMode === "pov" ? "active" : ""}`}
-                onClick={() => onViewModeChange("pov")}
-              >
-                POV Kursi
-              </button>
-              {!compactHud && (
                 <button
                   type="button"
-                  className={`btn-hud ${viewMode === "orbit" ? "active" : ""}`}
-                  onClick={() => onViewModeChange("orbit")}
+                  className={`btn-hud ${viewMode === "pov" ? "active" : ""}`}
+                  onClick={() => onViewModeChange("pov")}
                 >
-                  Orbit 3D
+                  POV Kursi
                 </button>
-              )}
-              {!compactHud && (
-                <button
-                  type="button"
-                  className={`btn-hud ${cinemaFullscreen ? "active" : ""}`}
-                  onClick={handleToggleFullscreen}
-                >
-                  {cinemaFullscreen ? "Keluar Penuh" : "Layar Penuh"}
-                </button>
-              )}
+                {!compactHud && (
+                  <button
+                    type="button"
+                    className={`btn-hud ${viewMode === "orbit" ? "active" : ""}`}
+                    onClick={() => onViewModeChange("orbit")}
+                  >
+                    Orbit 3D
+                  </button>
+                )}
+                {!compactHud && (
+                  <button
+                    type="button"
+                    className={`btn-hud ${cinemaFullscreen ? "active" : ""}`}
+                    onClick={handleToggleFullscreen}
+                  >
+                    {cinemaFullscreen ? "Keluar Penuh" : "Layar Penuh"}
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Interactive Split-Compare Divider Overlay */}
           {isSplitRunning && selectedSeat && compareSeat && (

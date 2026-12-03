@@ -16,7 +16,7 @@ import {
   seatPersonaLabel,
 } from "../data/studios";
 import { type CameraViewMode, CinemaStage3D } from "../components/CinemaStage3D";
-import { SeatMap2D } from "../components/SeatMap2D";
+import { MiniSeatMapSvg, SeatMap2D } from "../components/SeatMap2D";
 import { BookingModal } from "../components/BookingModal";
 import { playSpatialAudioTest, stopSpatialAudioTest } from "../utils/spatialAudio";
 import { exportStoryCardPng } from "../utils/storyCard";
@@ -59,6 +59,22 @@ function loadSavedBookings(): Record<string, string[]> {
   }
 }
 
+function showtimeFormatTag(studio: CinemaStudioSpec, time: string): string {
+  if (studio.id === "xxi-imax") return "IMAX";
+  if (studio.id === "xxi-premiere") return "VIP";
+  if (studio.id === "cgv-velvet") return "VELVET";
+  return time === "19:30" ? "ATMOS" : "2D";
+}
+
+function seatEyebrowLabel(x: number, zone: string): string {
+  if (Math.abs(x) < 0.75 && zone === "sweet-spot") return "CENTRE LINE · SWEET SPOT";
+  if (Math.abs(x) < 1.1) return "CENTRE LINE";
+  if (zone === "sweet-spot") return "SWEET SPOT";
+  if (zone === "front-steep") return "FRONT SECTION";
+  if (zone === "back-relaxed") return "BACK GALLERY";
+  return "SIDE WING";
+}
+
 export function BookingPage({
   initialStudioId,
   initialShowtime,
@@ -79,7 +95,8 @@ export function BookingPage({
   const [viewerHeightCm, setViewerHeightCm] = useState<number>(170);
   const [compareMode, setCompareMode] = useState(false);
   const [splitCompareActive, setSplitCompareActive] = useState(false);
-  const [calibrationOpen, setCalibrationOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [mobilePane, setMobilePane] = useState<"map" | "pov">("pov");
   const [tourActive, setTourActive] = useState(false);
   const [exportingStory, setExportingStory] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -87,6 +104,7 @@ export function BookingPage({
   const [audioPlaying, setAudioPlaying] = useState(false);
 
   const capturePovRef = useRef<(() => string | null) | null>(null);
+  const seatMapPanelRef = useRef<HTMLElement | null>(null);
 
   const [userBookedByStudio, setUserBookedByStudio] = useState<Record<string, string[]>>(() =>
     loadSavedBookings()
@@ -247,6 +265,7 @@ export function BookingPage({
       setCompareMode(false);
       setSplitCompareActive(true);
       setViewMode("pov");
+      setMobilePane("pov");
       return;
     }
 
@@ -349,6 +368,7 @@ export function BookingPage({
     }
     setSplitCompareActive(false);
     setViewMode("pov");
+    setMobilePane("pov");
     setTourActive(true);
   };
 
@@ -375,6 +395,11 @@ export function BookingPage({
     if (chosen) setScreenAspect(chosen.defaultAspect);
   };
 
+  const handlePickAnother = () => {
+    setMobilePane("map");
+    seatMapPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  };
+
   const availableCount = seats.length - occupiedIds.size;
   const savedCountHere = (userBookedByStudio[studio.id] ?? []).length;
   const totalPrice = selectedSeatsList.reduce(
@@ -382,140 +407,147 @@ export function BookingPage({
     0
   );
 
+  const absOffsetM = Math.abs(selectedSeat.x);
+  const offsetValueLabel = absOffsetM < 0.35 ? "0.0 m" : `${absOffsetM.toFixed(1)} m`;
+  const offsetDirectionLabel =
+    absOffsetM < 0.35
+      ? "tepat di tengah"
+      : selectedSeat.x < 0
+        ? "kiri dari tengah"
+        : "kanan dari tengah";
+  const seatTierLabel = selectedSeat.isVip ? "Premium" : "Standard";
+
   return (
-    <div className="booking-shell">
-      <header className="booking-topbar">
-        <div className="booking-brand-row">
-          <button type="button" className="btn-back-landing" onClick={onNavigateLanding}>
-            Kembali ke Pratinjau
-          </button>
-          <div>
-            <h1 className="booking-brand-title">CINESINEMA · PESAN TIKET</h1>
-            <p className="booking-brand-sub">
-              Pilih sampai {MAX_SEATS} kursi · Gunakan tombol panah keyboard untuk geser POV 3D
-            </p>
-          </div>
+    <div className="booking-shell apple-booking-shell">
+      {/* Apple-style Minimal Centered Topbar */}
+      <header className="apple-topbar">
+        <button
+          type="button"
+          className="apple-circle-btn"
+          onClick={onNavigateLanding}
+          aria-label="Kembali ke halaman utama"
+          title="Kembali ke Pratinjau"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </button>
+
+        <div className="apple-topbar-center">
+          <h1 className="apple-topbar-title">{activeFilm.title}</h1>
+          <p className="apple-topbar-sub">
+            {activeBranch.mallName} · {studio.studioName}
+          </p>
         </div>
 
-        <div className="topbar-right-stack">
-          <div className="city-filter-row" role="group" aria-label="Filter Kota Referensi">
-            {CITY_FILTERS.map((city) => (
-              <button
-                key={city}
-                type="button"
-                className={`city-pill ${cityFilter === city ? "active" : ""}`}
-                onClick={() => {
-                  setCityFilter(city);
-                  if (city !== "Semua" && !studio.cities.includes(city)) {
-                    const firstInCity = CINEMA_STUDIOS.find((s) => s.cities.includes(city));
-                    if (firstInCity) setStudioId(firstInCity.id);
-                  }
-                }}
-              >
-                {city}
-              </button>
-            ))}
-          </div>
-
-          <nav className="studio-tabs" aria-label="Pilih Studio Bioskop">
-            {visibleStudios.map((st) => {
-              const active = st.id === studio.id;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  className={`studio-tab ${active ? "active" : ""}`}
-                  onClick={() => {
-                    stopSpatialAudioTest();
-                    setAudioPlaying(false);
-                    setSplitCompareActive(false);
-                    setStudioId(st.id);
-                  }}
-                  aria-pressed={active}
-                >
-                  {st.shortName}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        <button
+          type="button"
+          className={`apple-circle-btn ${toolsOpen ? "is-active" : ""}`}
+          onClick={() => setToolsOpen((v) => !v)}
+          aria-expanded={toolsOpen}
+          aria-label="Buka pengaturan studio dan alat 3D"
+          title="Studio, Film & Kalibrasi 3D"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 16v-4" />
+            <path d="M12 8h.01" />
+          </svg>
+        </button>
       </header>
 
-      <main className="main-workspace" data-ui>
-        <section className="stage-column">
-          <div className="stage-header">
-            <div className="studio-meta">
-              <h2>
-                {activeBranch.mallName} · {activeFilm.title}
-              </h2>
-              <p>
-                {studio.studioName} · Rekomendasi: <strong>{activeBranch.recommendedRows}</strong>
-              </p>
-            </div>
-
-            <div className="stage-actions">
+      {/* Segmented Showtime + Studio Strip */}
+      <div className="apple-controls-strip">
+        <div className="apple-segmented-pill" role="group" aria-label="Pilih Jam Tayang">
+          {SHOWTIMES.map((time) => {
+            const active = showtime === time;
+            return (
               <button
+                key={time}
                 type="button"
-                className={`btn ${tourActive ? "btn-audio-playing" : ""}`}
-                onClick={handleStartTour}
+                className={`apple-seg-btn ${active ? "active" : ""}`}
+                onClick={() => setShowtime(time)}
+                aria-pressed={active}
               >
-                {tourActive ? "Hentikan Tur" : "Tur Sinematik"}
+                <span>{time}</span>
+                <small>{showtimeFormatTag(studio, time)}</small>
               </button>
+            );
+          })}
+        </div>
 
+        <nav className="apple-studio-pills" aria-label="Pilih Studio Bioskop">
+          {visibleStudios.map((st) => {
+            const active = st.id === studio.id;
+            return (
               <button
+                key={st.id}
                 type="button"
-                className={`btn ${heatmapMode ? "btn-active" : ""}`}
-                onClick={() => setHeatmapMode((v) => !v)}
+                className={`apple-pill-tab ${active ? "active" : ""}`}
+                onClick={() => {
+                  stopSpatialAudioTest();
+                  setAudioPlaying(false);
+                  setSplitCompareActive(false);
+                  setStudioId(st.id);
+                }}
+                aria-pressed={active}
               >
-                {heatmapMode ? "Heatmap Aktif" : "Heatmap 3D"}
+                {st.shortName}
               </button>
+            );
+          })}
+        </nav>
 
-              <button
-                type="button"
-                className={`btn ${showFrontViewers ? "btn-active" : ""}`}
-                onClick={() => setShowFrontViewers((v) => !v)}
-              >
-                {showFrontViewers ? "Sembunyi Penonton" : "Penonton Depan"}
-              </button>
+        {/* Mobile quick switch between Curved Map & 3D POV */}
+        <div className="apple-mobile-switcher" role="tablist" aria-label="Tampilan Pemesanan">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === "map"}
+            className={`apple-seg-btn ${mobilePane === "map" ? "active" : ""}`}
+            onClick={() => setMobilePane("map")}
+          >
+            Peta Kursi
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mobilePane === "pov"}
+            className={`apple-seg-btn ${mobilePane === "pov" ? "active" : ""}`}
+            onClick={() => setMobilePane("pov")}
+          >
+            POV 3D ({selectedSeat.id})
+          </button>
+        </div>
+      </div>
 
-              <button
-                type="button"
-                className={`btn ${houseLightsOn ? "btn-active" : ""}`}
-                onClick={() => setHouseLightsOn((v) => !v)}
-              >
-                {houseLightsOn ? "Gelapkan Lampu" : "Lampu Studio"}
-              </button>
-
-              <button
-                type="button"
-                className={`btn ${calibrationOpen ? "btn-active" : ""}`}
-                onClick={() => setCalibrationOpen((v) => !v)}
-              >
-                {calibrationOpen ? "Tutup Kalibrasi" : "Atur Adegan & Tinggi"}
-              </button>
-
-              <button
-                type="button"
-                className="btn btn-story-wa"
-                disabled={exportingStory}
-                onClick={() => void handleExportStoryCard()}
-              >
-                {exportingStory ? "Membuat Story..." : "Story WA 9:16"}
-              </button>
-
-              <button type="button" className="btn btn-primary" onClick={handleJumpBestSeat}>
-                Sweet Spot ({firstAvailableSweetSeat.id})
-              </button>
-            </div>
-          </div>
-
-          {/* Indonesian Mall Selector + Community Tip + Audio/Share Controls */}
-          <div className="mall-tip-bar">
-            <div className="mall-select-wrap">
-              <label htmlFor="branch-select">Cabang Mall:</label>
+      {/* Collapsible Studio Details, Film & 3D Calibration Drawer */}
+      {toolsOpen && (
+        <section className="apple-tools-drawer" aria-label="Pengaturan Studio, Film, dan Alat 3D">
+          <div className="apple-tools-grid">
+            <div className="apple-tool-group">
+              <span className="apple-tool-label">Kota &amp; Cabang Mall</span>
+              <div className="apple-chip-row">
+                {CITY_FILTERS.map((city) => (
+                  <button
+                    key={city}
+                    type="button"
+                    className={`apple-chip-btn ${cityFilter === city ? "active" : ""}`}
+                    onClick={() => {
+                      setCityFilter(city);
+                      if (city !== "Semua" && !studio.cities.includes(city)) {
+                        const firstInCity = CINEMA_STUDIOS.find((s) => s.cities.includes(city));
+                        if (firstInCity) setStudioId(firstInCity.id);
+                      }
+                    }}
+                  >
+                    {city}
+                  </button>
+                ))}
+              </div>
               <select
                 id="branch-select"
-                className="branch-select"
+                className="apple-select"
                 value={activeBranch.id}
                 onChange={(e) =>
                   setBranchByStudio((prev) => ({ ...prev, [studio.id]: e.target.value }))
@@ -527,28 +559,57 @@ export function BookingPage({
                   </option>
                 ))}
               </select>
+              <p className="apple-tip-note">
+                Rekomendasi {activeBranch.recommendedRows}: {activeBranch.communityTip}
+              </p>
             </div>
-            <p className="mall-tip-text">{activeBranch.communityTip}</p>
-            <div className="mall-bar-actions">
-              <button
-                type="button"
-                className={`btn ${audioPlaying ? "btn-audio-playing" : ""}`}
-                onClick={handleToggleAudioTest}
-              >
-                {audioPlaying ? "Hentikan Audio" : "Tes Audio 3D"}
-              </button>
-              <button type="button" className="btn" onClick={() => void handleSharePovLink()}>
-                {shareCopied ? "Link Disalin" : `Bagikan POV (${selectedSeat.id})`}
-              </button>
-            </div>
-          </div>
 
-          {/* Collapsible Eye Height, Projection Scene & Aspect Ratio Calibration Bar */}
-          {calibrationOpen && (
-            <div className="calibration-bar">
-              <div className="height-control">
+            <div className="apple-tool-group">
+              <span className="apple-tool-label">Film &amp; Proyeksi Layar</span>
+              <div className="apple-film-list">
+                {SAMPLE_FILMS.map((film) => (
+                  <button
+                    key={film.id}
+                    type="button"
+                    className={`apple-film-row ${film.id === activeFilm.id ? "active" : ""}`}
+                    onClick={() => handleSelectFilm(film.id)}
+                  >
+                    <strong>{film.title}</strong>
+                    <span>{film.genre} · {film.rating}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="apple-chip-row">
+                {SCENE_OPTIONS.map((sc) => (
+                  <button
+                    key={sc.id}
+                    type="button"
+                    className={`apple-chip-btn ${screenScene === sc.id ? "active" : ""}`}
+                    onClick={() => setScreenScene(sc.id)}
+                  >
+                    {sc.label}
+                  </button>
+                ))}
+              </div>
+              <div className="apple-chip-row">
+                {ASPECT_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`apple-chip-btn ${screenAspect === opt.id ? "active" : ""}`}
+                    onClick={() => setScreenAspect(opt.id)}
+                  >
+                    Rasio {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="apple-tool-group">
+              <span className="apple-tool-label">Simulasi 3D &amp; Kalibrasi</span>
+              <div className="apple-height-box">
                 <label htmlFor="viewer-height-slider">
-                  Tinggi: <strong>{viewerHeightCm} cm</strong> (Mata {selectedSeat.eyeY} m)
+                  Tinggi Penonton: <strong>{viewerHeightCm} cm</strong> (Mata {selectedSeat.eyeY} m)
                 </label>
                 <input
                   id="viewer-height-slider"
@@ -558,148 +619,240 @@ export function BookingPage({
                   step={2}
                   value={viewerHeightCm}
                   onChange={(e) => setViewerHeightCm(Number(e.target.value))}
-                  className="height-slider"
+                  className="apple-range"
+                />
+              </div>
+              <div className="apple-chip-row">
+                <button
+                  type="button"
+                  className={`apple-chip-btn ${tourActive ? "active" : ""}`}
+                  onClick={handleStartTour}
+                >
+                  {tourActive ? "Hentikan Tur" : "Tur Sinematik"}
+                </button>
+                <button
+                  type="button"
+                  className={`apple-chip-btn ${heatmapMode ? "active" : ""}`}
+                  onClick={() => setHeatmapMode((v) => !v)}
+                >
+                  {heatmapMode ? "Heatmap Aktif" : "Heatmap 3D"}
+                </button>
+                <button
+                  type="button"
+                  className={`apple-chip-btn ${showFrontViewers ? "active" : ""}`}
+                  onClick={() => setShowFrontViewers((v) => !v)}
+                >
+                  {showFrontViewers ? "Sembunyi Penonton" : "Penonton Depan"}
+                </button>
+                <button
+                  type="button"
+                  className={`apple-chip-btn ${houseLightsOn ? "active" : ""}`}
+                  onClick={() => setHouseLightsOn((v) => !v)}
+                >
+                  {houseLightsOn ? "Gelapkan Lampu" : "Lampu Studio"}
+                </button>
+                <button
+                  type="button"
+                  className={`apple-chip-btn ${audioPlaying ? "active" : ""}`}
+                  onClick={handleToggleAudioTest}
+                >
+                  {audioPlaying ? "Stop Audio 3D" : "Tes Audio 3D"}
+                </button>
+                <button
+                  type="button"
+                  className="apple-chip-btn"
+                  disabled={exportingStory}
+                  onClick={() => void handleExportStoryCard()}
+                >
+                  {exportingStory ? "Membuat Story..." : "Story WA 9:16"}
+                </button>
+                <button
+                  type="button"
+                  className="apple-chip-btn"
+                  onClick={() => void handleSharePovLink()}
+                >
+                  {shareCopied ? "Link Disalin" : `Bagikan POV (${selectedSeat.id})`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Main Split Workspace: Left 3D POV + Frosted Apple Sheet | Right Curved Dot Seat Map */}
+      <main className={`apple-booking-grid pane-${mobilePane}`} data-ui>
+        {/* LEFT: Full-Bleed 3D Seat POV Stage with Floating Pill + Apple Frosted Bottom Sheet */}
+        <section className="apple-pov-column" aria-label="Pratinjau 3D First-Person POV">
+          <div className="apple-pov-stage">
+            {/* Floating Minimal Top Overlay (Glassmorphism element #1) */}
+            <div className="apple-pov-top-overlay">
+              <div className="apple-cam-switcher" role="group" aria-label="Mode Kamera 3D">
+                <button
+                  type="button"
+                  className={`apple-cam-btn ${viewMode === "pov" ? "active" : ""}`}
+                  onClick={() => {
+                    setTourActive(false);
+                    setViewMode("pov");
+                  }}
+                >
+                  POV
+                </button>
+                <button
+                  type="button"
+                  className={`apple-cam-btn ${viewMode === "topdown" ? "active" : ""}`}
+                  onClick={() => {
+                    setTourActive(false);
+                    setViewMode("topdown");
+                  }}
+                >
+                  Atas
+                </button>
+                <button
+                  type="button"
+                  className={`apple-cam-btn ${viewMode === "orbit" ? "active" : ""}`}
+                  onClick={() => {
+                    setTourActive(false);
+                    setViewMode("orbit");
+                  }}
+                >
+                  Orbit
+                </button>
+              </div>
+
+              <div className="apple-seat-pill">
+                <span className="apple-seat-pill-dot" aria-hidden="true" />
+                <span>Seat {selectedSeat.id}</span>
+              </div>
+
+              <button
+                type="button"
+                className="apple-cam-action"
+                onClick={handleJumpBestSeat}
+                title={`Lompat ke kursi paling ideal (${firstAvailableSweetSeat.id})`}
+              >
+                Sweet Spot {firstAvailableSweetSeat.id}
+              </button>
+            </div>
+
+            <CinemaStage3D
+              studio={studio}
+              seats={seats}
+              selectedSeat={selectedSeat}
+              selectedSeatIds={selectedSeatIds}
+              compareSeat={compareSeat}
+              splitCompareActive={splitCompareActive}
+              occupiedIds={occupiedIds}
+              viewMode={viewMode}
+              houseLightsOn={houseLightsOn}
+              heatmapMode={heatmapMode}
+              showFrontViewers={showFrontViewers}
+              screenAspect={screenAspect}
+              screenScene={screenScene}
+              filmTitle={activeFilm.title}
+              tourActive={tourActive}
+              capturePovRef={capturePovRef}
+              minimalHud
+              onSelectSeat={(id) => {
+                setTourActive(false);
+                handleSeatClick(id);
+              }}
+              onViewModeChange={(mode) => {
+                setTourActive(false);
+                setViewMode(mode);
+              }}
+              onToggleSplitCompare={() => setSplitCompareActive((v) => !v)}
+              onTourEnd={() => setTourActive(false)}
+            />
+
+            {/* Apple Frosted Dark Bottom Sheet (Glassmorphism element #2 — R-10 capped) */}
+            <div className="apple-pov-sheet">
+              <div className="apple-sheet-handle" aria-hidden="true" />
+
+              <div className="apple-sheet-head">
+                <div className="apple-sheet-identity">
+                  <span className="apple-sheet-eyebrow">
+                    {seatEyebrowLabel(selectedSeat.x, selectedSeat.zone)}
+                  </span>
+                  <h2 className="apple-sheet-title">
+                    Row {selectedSeat.rowLabel}, Seat {selectedSeat.colNumber}
+                  </h2>
+                  <p className="apple-sheet-sub">
+                    {seatTierLabel} · {formatIdr(selectedSeat.isVip ? studio.vipPriceIdr : studio.ticketPriceIdr)}
+                    {selectedSeatsList.length > 1
+                      ? ` · ${selectedSeatsList.length} kursi dipilih`
+                      : ` · Skor ${selectedSeat.comfortScore}/100`}
+                  </p>
+                </div>
+
+                <MiniSeatMapSvg
+                  studio={studio}
+                  seats={seats}
+                  selectedSeatId={selectedSeat.id}
+                  selectedSeatIds={selectedSeatIds}
+                  occupiedIds={occupiedIds}
                 />
               </div>
 
-              <div className="scene-control" role="group" aria-label="Pilih Adegan Proyeksi">
-                {SCENE_OPTIONS.map((sc) => (
-                  <button
-                    key={sc.id}
-                    type="button"
-                    className={`aspect-btn ${screenScene === sc.id ? "active" : ""}`}
-                    onClick={() => setScreenScene(sc.id)}
-                  >
-                    {sc.label}
-                  </button>
-                ))}
+              <div className="apple-sheet-metrics" aria-label="Metrik Kursi Terpilih">
+                <div className="apple-sheet-metric">
+                  <strong>{selectedSeat.distanceM} m</strong>
+                  <span>ke layar</span>
+                </div>
+                <div className="apple-sheet-metric">
+                  <strong>{selectedSeat.screenFovDeg}°</strong>
+                  <span>sudut layar</span>
+                </div>
+                <div className="apple-sheet-metric">
+                  <strong>{offsetValueLabel}</strong>
+                  <span>{offsetDirectionLabel}</span>
+                </div>
               </div>
 
-              <div className="aspect-control" role="group" aria-label="Pilih Rasio Film">
-                {ASPECT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`aspect-btn ${screenAspect === opt.id ? "active" : ""}`}
-                    onClick={() => setScreenAspect(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <CinemaStage3D
-            studio={studio}
-            seats={seats}
-            selectedSeat={selectedSeat}
-            selectedSeatIds={selectedSeatIds}
-            compareSeat={compareSeat}
-            splitCompareActive={splitCompareActive}
-            occupiedIds={occupiedIds}
-            viewMode={viewMode}
-            houseLightsOn={houseLightsOn}
-            heatmapMode={heatmapMode}
-            showFrontViewers={showFrontViewers}
-            screenAspect={screenAspect}
-            screenScene={screenScene}
-            filmTitle={activeFilm.title}
-            tourActive={tourActive}
-            capturePovRef={capturePovRef}
-            onSelectSeat={(id) => {
-              setTourActive(false);
-              handleSeatClick(id);
-            }}
-            onViewModeChange={(mode) => {
-              setTourActive(false);
-              setViewMode(mode);
-            }}
-            onToggleSplitCompare={() => setSplitCompareActive((v) => !v)}
-            onTourEnd={() => setTourActive(false)}
-          />
-
-          <div className="metrics-grid" aria-label="Metrik Ergonomi Kursi Terpilih">
-            <div className="metric-box">
-              <p className="metric-label">Jarak ke Layar</p>
-              <p className="metric-val">{selectedSeat.distanceM} m</p>
-              <p className="metric-sub">Titik mata kursi {selectedSeat.id}</p>
-            </div>
-
-            <div className="metric-box">
-              <p className="metric-label">Dongak Leher</p>
-              <p
-                className={`metric-val ${
-                  selectedSeat.neckTiltDeg >= 19 ? "metric-warn" : "metric-good"
-                }`}
-              >
+              <p className="apple-sheet-footnote">
+                {seatPersonaLabel(selectedSeat, studio)} · Dongak leher{" "}
                 {selectedSeat.neckTiltDeg > 0
                   ? `+${selectedSeat.neckTiltDeg}°`
-                  : `${selectedSeat.neckTiltDeg}°`}
+                  : `${selectedSeat.neckTiltDeg}°`}{" "}
+                · Seret layar 3D untuk menoleh atau pakai panah keyboard
               </p>
-              <p className="metric-sub">
-                {selectedSeat.neckTiltDeg >= 19 ? "Agak mendongak" : "Nyaman untuk leher"}
-              </p>
-            </div>
 
-            <div className="metric-box">
-              <p className="metric-label">Lebar Pandang Layar</p>
-              <p className="metric-val">{selectedSeat.screenFovDeg}°</p>
-              <p className="metric-sub">Referensi SMPTE 36° sampai 45°</p>
-            </div>
-
-            <div className="metric-box">
-              <p className="metric-label">Skor &amp; Karakter Kursi</p>
-              <p className="metric-val">{selectedSeat.comfortScore}/100</p>
-              <p className="metric-sub">{seatPersonaLabel(selectedSeat, studio)}</p>
+              <div className="apple-sheet-actions">
+                <button
+                  type="button"
+                  className="apple-btn-secondary"
+                  onClick={handlePickAnother}
+                >
+                  Pilih lainnya
+                </button>
+                <button
+                  type="button"
+                  className="apple-btn-white"
+                  onClick={() => setBookingOpen(true)}
+                >
+                  Pesan · {formatIdr(totalPrice)}
+                </button>
+              </div>
             </div>
           </div>
         </section>
 
-        <aside className="sidebar-column">
-          <section className="panel-card">
-            <div className="panel-head">
-              <h2 className="panel-title">Film &amp; Jadwal Tayang</h2>
-              <span className="tabular-sub">{activeFilm.formatNote}</span>
-            </div>
-
-            <div className="film-selector">
-              {SAMPLE_FILMS.map((film) => (
-                <button
-                  key={film.id}
-                  type="button"
-                  className={`film-btn ${film.id === activeFilm.id ? "active" : ""}`}
-                  onClick={() => handleSelectFilm(film.id)}
-                >
-                  <strong>{film.title}</strong>
-                  <span>
-                    {film.genre} · {film.rating}
-                  </span>
-                </button>
-              ))}
-            </div>
-
-            <div className="showtime-row">
-              {SHOWTIMES.map((time) => (
-                <button
-                  key={time}
-                  type="button"
-                  className={`studio-tab ${showtime === time ? "active" : ""}`}
-                  onClick={() => setShowtime(time)}
-                  aria-pressed={showtime === time}
-                >
-                  {time}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="panel-card">
-            <div className="panel-head">
-              <h2 className="panel-title">Pilih Kursi (Maks. {MAX_SEATS})</h2>
-              <span className="tabular-sub">
-                {availableCount}/{seats.length} kosong
-              </span>
+        {/* RIGHT: Curved Apple Dot Seat Map Card */}
+        <aside ref={seatMapPanelRef} className="apple-map-column" aria-label="Peta Kursi Studio">
+          <div className="apple-map-card">
+            <div className="apple-map-head">
+              <div>
+                <h2 className="apple-map-title">Pilih Kursi</h2>
+                <p className="apple-map-sub">
+                  Maks. {MAX_SEATS} kursi · {availableCount}/{seats.length} tersedia · Terbaik {bestSeatId}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={`apple-chip-btn ${toolsOpen ? "active" : ""}`}
+                onClick={() => setToolsOpen((v) => !v)}
+              >
+                {toolsOpen ? "Tutup Alat" : "Alat 3D"}
+              </button>
             </div>
 
             <SeatMap2D
@@ -713,18 +866,57 @@ export function BookingPage({
               onSelectSeat={handleSeatClick}
             />
 
-            <div className="panel-actions-row">
+            {/* Multi-seat Cart Chips */}
+            {selectedSeatsList.length > 0 && (
+              <div className="apple-cart-chips" aria-label="Kursi Terpilih">
+                {selectedSeatsList.map((s) => {
+                  const isPov = s.id === selectedSeat.id;
+                  return (
+                    <div key={s.id} className={`apple-cart-chip ${isPov ? "is-pov" : ""}`}>
+                      <button
+                        type="button"
+                        className="apple-cart-chip-btn"
+                        onClick={() => {
+                          setPovByStudio((prev) => ({ ...prev, [studio.id]: s.id }));
+                          setViewMode("pov");
+                          setMobilePane("pov");
+                        }}
+                      >
+                        {s.id} {isPov ? "· POV" : ""}
+                      </button>
+                      {selectedSeatsList.length > 1 && (
+                        <button
+                          type="button"
+                          className="apple-cart-chip-del"
+                          aria-label={`Hapus kursi ${s.id}`}
+                          onClick={() => handleRemoveCartSeat(s.id)}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {orphanSeatId && (
+              <p className="apple-warn-banner" role="status">
+                Menyisakan 1 kursi kosong terisolasi di <strong>{orphanSeatId}</strong>.
+              </p>
+            )}
+
+            <div className="apple-map-utils">
               <button
                 type="button"
-                className={`btn ${compareMode ? "btn-active" : ""}`}
+                className={`apple-chip-btn ${compareMode ? "active" : ""}`}
                 onClick={() => setCompareMode((v) => !v)}
               >
-                {compareMode ? "Klik kursi kedua di peta..." : "Bandingkan 2 POV"}
+                {compareMode ? "Klik kursi kedua..." : "Bandingkan 2 POV"}
               </button>
-
               <button
                 type="button"
-                className="btn"
+                className="apple-chip-btn"
                 onClick={() =>
                   setAllEmptyByStudio((prev) => ({
                     ...prev,
@@ -734,133 +926,79 @@ export function BookingPage({
               >
                 {allEmptyByStudio[studio.id] ? "Simulasi Terisi" : "Kosongkan Semua"}
               </button>
-
               {savedCountHere > 0 && (
-                <button type="button" className="btn" onClick={handleClearMyBookings}>
-                  Reset Tiket Saya ({savedCountHere})
+                <button type="button" className="apple-chip-btn" onClick={handleClearMyBookings}>
+                  Reset Tiket ({savedCountHere})
                 </button>
               )}
             </div>
-          </section>
 
-          {compareSeat && (
-            <section className="panel-card" aria-label="Perbandingan Dua Kursi">
-              <div className="panel-head">
-                <h2 className="panel-title">Banding POV &amp; Delta</h2>
-                <div style={{ display: "flex", gap: 6 }}>
-                  <button
-                    type="button"
-                    className={`btn ${splitCompareActive ? "btn-active" : ""}`}
-                    onClick={() => {
-                      setViewMode("pov");
-                      setSplitCompareActive((v) => !v);
-                    }}
-                  >
-                    {splitCompareActive ? "Tutup Split" : "Split 2 POV"}
-                  </button>
-                  <button type="button" className="btn" onClick={handleSwapCompareToActive}>
-                    Tukar ({compareSeat.id})
-                  </button>
-                </div>
-              </div>
-              <div className="compare-grid">
-                <div className="compare-col" style={{ borderLeftColor: "var(--seat-selected)" }}>
-                  <strong>POV: {selectedSeat.id}</strong>
-                  <p className="compare-line">Jarak: {selectedSeat.distanceM} m</p>
-                  <p className="compare-line">Dongak: {selectedSeat.neckTiltDeg}°</p>
-                  <p className="compare-line">FOV: {selectedSeat.screenFovDeg}°</p>
-                  <p className="compare-line">Skor: {selectedSeat.comfortScore}/100</p>
-                </div>
-                <div className="compare-col" style={{ borderLeftColor: "var(--seat-compare)" }}>
-                  <strong>Banding: {compareSeat.id}</strong>
-                  <p className="compare-line">Jarak: {compareSeat.distanceM} m</p>
-                  <p className="compare-line">Dongak: {compareSeat.neckTiltDeg}°</p>
-                  <p className="compare-line">FOV: {compareSeat.screenFovDeg}°</p>
-                  <p className="compare-line">Skor: {compareSeat.comfortScore}/100</p>
-                </div>
-              </div>
-              <p className="compare-delta-note">
-                Selisih {selectedSeat.id} vs {compareSeat.id}:{" "}
-                <strong>
-                  {(selectedSeat.distanceM - compareSeat.distanceM >= 0 ? "+" : "") +
-                    (selectedSeat.distanceM - compareSeat.distanceM).toFixed(1)}{" "}
-                  m
-                </strong>
-                , skor{" "}
-                <strong>
-                  {(selectedSeat.comfortScore - compareSeat.comfortScore >= 0 ? "+" : "") +
-                    (selectedSeat.comfortScore - compareSeat.comfortScore)}{" "}
-                  poin
-                </strong>
-                .
-              </p>
-            </section>
-          )}
-
-          <section className="panel-card panel-card-sticky">
-            <div className="panel-head">
-              <h2 className="panel-title">Keranjang Kursi ({selectedSeatsList.length})</h2>
-              <span className="tabular-sub">Terbaik: {bestSeatId}</span>
-            </div>
-
-            <div className="cart-chips" aria-label="Daftar Kursi Terpilih">
-              {selectedSeatsList.map((s) => {
-                const isPov = s.id === selectedSeat.id;
-                return (
-                  <div key={s.id} className={`cart-chip ${isPov ? "is-pov" : ""}`}>
+            {compareSeat && (
+              <div className="apple-compare-box" aria-label="Perbandingan Dua Kursi">
+                <div className="apple-compare-head">
+                  <strong>
+                    {selectedSeat.id} vs {compareSeat.id}
+                  </strong>
+                  <div className="apple-chip-row">
                     <button
                       type="button"
-                      className="cart-chip-focus"
+                      className={`apple-chip-btn ${splitCompareActive ? "active" : ""}`}
                       onClick={() => {
-                        setPovByStudio((prev) => ({ ...prev, [studio.id]: s.id }));
                         setViewMode("pov");
+                        setMobilePane("pov");
+                        setSplitCompareActive((v) => !v);
                       }}
                     >
-                      {s.id} {isPov ? "(POV)" : ""}
+                      {splitCompareActive ? "Tutup Split" : "Split 2 POV"}
                     </button>
-                    {selectedSeatsList.length > 1 && (
-                      <button
-                        type="button"
-                        className="cart-chip-remove"
-                        aria-label={`Hapus kursi ${s.id}`}
-                        onClick={() => handleRemoveCartSeat(s.id)}
-                      >
-                        ×
-                      </button>
-                    )}
+                    <button type="button" className="apple-chip-btn" onClick={handleSwapCompareToActive}>
+                      Tukar
+                    </button>
                   </div>
-                );
-              })}
-            </div>
-
-            {orphanSeatId && (
-              <p className="warn-gap-msg" role="status">
-                Peringatan kursi jomblo: pilihan ini menyisakan 1 kursi kosong terisolasi di{" "}
-                <strong>{orphanSeatId}</strong>.
-              </p>
+                </div>
+                <p className="apple-compare-delta">
+                  Selisih jarak{" "}
+                  <strong>
+                    {(selectedSeat.distanceM - compareSeat.distanceM >= 0 ? "+" : "") +
+                      (selectedSeat.distanceM - compareSeat.distanceM).toFixed(1)}{" "}
+                    m
+                  </strong>
+                  {" · "}skor{" "}
+                  <strong>
+                    {(selectedSeat.comfortScore - compareSeat.comfortScore >= 0 ? "+" : "") +
+                      (selectedSeat.comfortScore - compareSeat.comfortScore)}{" "}
+                    poin
+                  </strong>
+                </p>
+              </div>
             )}
 
-            <div className="checkout-summary">
-              <div>
-                <div className="checkout-seat-line">
-                  {selectedSeatsList.length} Kursi ({selectedSeatsList.map((s) => s.id).join(", ")})
-                </div>
-                <div className="tabular-sub">
-                  {activeFilm.title} · {showtime} WIB
-                </div>
+            {/* Apple Bottom Summary Bar matching Reference Screenshot 2 */}
+            <div className="apple-map-footer">
+              <div className="apple-map-price-col">
+                <span className="apple-map-seat-summary">
+                  {selectedSeatsList.length === 1
+                    ? `Row ${selectedSeat.rowLabel} · Seat ${selectedSeat.colNumber}`
+                    : `${selectedSeatsList.length} Kursi · ${selectedSeatsList.map((s) => s.id).join(", ")}`}
+                </span>
+                <strong className="apple-map-price">{formatIdr(totalPrice)}</strong>
               </div>
-              <span className="price-big">{formatIdr(totalPrice)}</span>
-            </div>
 
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ justifyContent: "center" }}
-              onClick={() => setBookingOpen(true)}
-            >
-              Terbitkan Tiket Simulasi ({selectedSeatsList.length} Kursi)
-            </button>
-          </section>
+              <button
+                type="button"
+                className="apple-btn-gold"
+                onClick={() => {
+                  if (window.innerWidth <= 1080) {
+                    setMobilePane("pov");
+                  } else {
+                    setBookingOpen(true);
+                  }
+                }}
+              >
+                Lanjut
+              </button>
+            </div>
+          </div>
         </aside>
       </main>
 

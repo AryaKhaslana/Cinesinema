@@ -51,30 +51,31 @@ export function StudioCrossSection({ studio, activeRowIndex }: StudioCrossSectio
         aria-label={`Potongan samping arsitektur ${studio.studioName} menunjukkan tinggi layar dan kemiringan tribun`}
       >
         {/* Auditorium shell */}
-        <rect x={padL} y={padT} width={plotW} height={plotH} fill="#121016" />
+        <rect x={padL} y={padT} width={plotW} height={plotH} rx={10} fill="#0b0b0f" />
 
         {/* Screen vertical plane */}
         <rect
-          x={screenX - 4}
+          x={screenX - 3}
           y={screenTopY}
-          width={8}
+          width={6}
           height={Math.max(12, screenBotY - screenTopY)}
-          fill="#e5a93c"
+          rx={3}
+          fill="#f5c45e"
         />
 
         {/* Sightline cone from highlighted row to top & bottom of screen */}
         <polygon
-          points={`${toX(hlZ)},${toY(hlEyeY)} ${screenX + 4},${screenTopY} ${screenX + 4},${screenBotY}`}
-          fill="rgba(229, 169, 60, 0.16)"
+          points={`${toX(hlZ)},${toY(hlEyeY)} ${screenX + 3},${screenTopY} ${screenX + 3},${screenBotY}`}
+          fill="rgba(245, 196, 94, 0.14)"
         />
         <line
           x1={toX(hlZ)}
           y1={toY(hlEyeY)}
-          x2={screenX + 4}
+          x2={screenX + 3}
           y2={screenMidY}
-          stroke="#e5a93c"
-          strokeWidth="2"
-          strokeDasharray="6 4"
+          stroke="#f5c45e"
+          strokeWidth="1.75"
+          strokeDasharray="5 4"
         />
 
         {/* Stepped risers and seat profiles */}
@@ -101,30 +102,31 @@ export function StudioCrossSection({ studio, activeRowIndex }: StudioCrossSectio
                 y={toY(y + 1.02)}
                 width={8}
                 height={toY(y) - toY(y + 1.02)}
-                fill={isHl ? "#10b981" : "#8f2634"}
+                rx={3}
+                fill={isHl ? "#f5c45e" : "#8f151b"}
               />
             </g>
           );
         })}
 
         {/* Axis annotations */}
-        <text x={screenX} y={padT - 10} fill="#e5a93c" fontSize="11" fontWeight="700">
+        <text x={screenX} y={padT - 10} fill="#f5c45e" fontSize="11" fontWeight="600">
           LAYAR {studio.screenHeightM.toFixed(1)}M
         </text>
-        <text x={toX(studio.firstRowDistM)} y={svgH - 14} fill="#b5b0be" fontSize="11" textAnchor="middle">
+        <text x={toX(studio.firstRowDistM)} y={svgH - 14} fill="#98989f" fontSize="11" textAnchor="middle">
           Baris A ({studio.firstRowDistM}m)
         </text>
         <text
           x={toX(studio.firstRowDistM + (studio.rows - 1) * studio.rowPitchM)}
           y={svgH - 14}
-          fill="#b5b0be"
+          fill="#98989f"
           fontSize="11"
           textAnchor="end"
         >
           Baris {String.fromCharCode(65 + studio.rows - 1)} (+
           {((studio.rows - 1) * studio.rowRiseM).toFixed(1)}m)
         </text>
-        <text x={toX(hlZ)} y={toY(hlEyeY) - 10} fill="#10b981" fontSize="11" fontWeight="700" textAnchor="middle">
+        <text x={toX(hlZ)} y={toY(hlEyeY) - 10} fill="#f5c45e" fontSize="11" fontWeight="700" textAnchor="middle">
           Baris {String.fromCharCode(65 + highlightRow)}
         </text>
       </svg>

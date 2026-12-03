@@ -317,10 +317,10 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
           <div className={`hero-left ${introPhase === "ready" ? "is-revealed" : ""}`}>
             <h1 className="hero-headline">
               <span className="mask-line">
-                <span className="mask-inner mask-d1">CEK KURSI</span>
+                <span className="mask-inner mask-d1">Cek kursi</span>
               </span>
               <span className="mask-line">
-                <span className="mask-inner mask-d2">SEBELUM PESAN</span>
+                <span className="mask-inner mask-d2">sebelum pesan.</span>
               </span>
             </h1>
 
@@ -393,7 +393,10 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
 
             <div className="hero-metric-overlap" data-ui>
               <div className="hero-metric-main">
-                <span className="hero-metric-seat">KURSI {activeHeroSeat.id}</span>
+                <span className="hero-metric-seat">
+                  <span className="hero-metric-dot" aria-hidden="true" />
+                  Row {activeHeroSeat.rowLabel}, Seat {activeHeroSeat.colNumber}
+                </span>
                 <span className="hero-metric-score">{activeHeroSeat.comfortScore}/100</span>
               </div>
               <p className="hero-metric-sub">
@@ -465,11 +468,11 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
         </div>
       </section>
 
-      {/* SECTION 1: SHOWCASE (Object in front of type, flooded flat bone-white field) */}
+      {/* SECTION 1: SHOWCASE (Apple keynote light contrast band) */}
       <section id="studio-ref" className="band-paper" data-reveal>
         <div className="band-inner showcase-layout">
           <div className="showcase-head-row">
-            <h2 className="section-head-dark">ENAM FORMAT STUDIO</h2>
+            <h2 className="section-head-dark">Enam format studio.</h2>
             <div className="showcase-head-right">
               <p className="section-lead-dark">
                 Filter kota atau klik nama studio untuk membandingkan layar datar, IMAX lengkung,
@@ -545,10 +548,10 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
         </div>
       </section>
 
-      {/* SECTION 2: HOW IT WORKS (Stages as one proportional bar, flooded obsidian field) */}
+      {/* SECTION 2: HOW IT WORKS (Stages as one proportional bar) */}
       <section id="cara-kerja" className="band-obsidian" data-reveal>
         <div className="band-inner">
-          <h2 className="section-head-light">TIGA TAHAP TANPA TEBAK</h2>
+          <h2 className="section-head-light">Tiga tahap tanpa tebak.</h2>
 
           <div className="stages-bar-wrap" data-ui>
             <div className="stage-seg stage-seg-gold" style={{ flexGrow: 15 }}>
@@ -657,14 +660,14 @@ export function LandingPage({ onNavigateBooking }: LandingPageProps) {
         </div>
       </section>
 
-      {/* SECTION 4: CTA (First step already open, flooded Cinema Velvet Red field) */}
+      {/* SECTION 4: CTA (First step already open) */}
       <section className="band-red" data-reveal>
         <div className="band-inner cta-split">
           <div className="cta-left">
             <h2 className="cta-headline">
-              PESAN KURSI
+              Pesan kursi
               <br />
-              TANPA ZONK
+              tanpa zonk.
             </h2>
             <p className="cta-body">
               Halaman pembelian tiket terpisah menyediakan multi-seat sampai 6 kursi, slider tinggi
